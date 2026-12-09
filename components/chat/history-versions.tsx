@@ -21,7 +21,12 @@ export default function HistoryVersions({ kind, id, messages, disabled, onRestor
   }, [kind, id, messages]);
   useEffect(() => { if (selected) dialog.current?.showModal(); }, [selected]);
   const version = versions.find(v => v.id === selected);
-  const content = (rows: Array<Message | GroupMessage>) => rows.filter(m => m.role === "assistant").map(m => parseStoryResponse(m.content).narrative).join("\n\n");
+  const [showAll, setShowAll] = useState(false);
+  let common = 0;
+  while (version && common < messages.length && messages[common].id === version.messages[common]?.id &&
+    messages[common].content === version.messages[common].content) common++;
+  const content = (rows: Array<Message | GroupMessage>) => rows.slice(showAll ? 0 : common)
+    .filter(m => m.role !== "system").map(m => m.role === "assistant" ? parseStoryResponse(m.content).narrative : "【指令】" + m.content).join("\n\n");
   async function restore() {
     if (!version || disabled || busy) return;
     setBusy(true); setError("");
@@ -44,6 +49,7 @@ export default function HistoryVersions({ kind, id, messages, disabled, onRestor
         {versions.map(v => <option key={v.id} value={v.id}>{new Date(v.createdAt).toLocaleString("zh-CN")} · {v.label} · {v.messages.length} 条消息</option>)}
       </select>
       <p>恢复会连同人物状态、记忆和后续消息一起回到该版本；当前内容也会保留为旧版本。</p>
+      {common > 0 && <label className="mt-3 flex gap-2"><input type="checkbox" checked={showAll} onChange={e => setShowAll(e.target.checked)} />显示前面相同的 {common} 条消息</label>}
       <div className="my-4 grid gap-3 md:grid-cols-2">
         <section><h3 className="mb-2 font-medium">当前对话</h3><p className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded border p-3 dark:border-gray-700">{content(messages) || "暂无回复"}</p></section>
         <section><h3 className="mb-2 font-medium">选中的旧版本</h3><p className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded border p-3 dark:border-gray-700">{version ? content(version.messages) : ""}</p></section>

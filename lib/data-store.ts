@@ -29,6 +29,16 @@ function enqueueWrite<T>(operation: () => Promise<T>): Promise<T> {
   writeQueue = result.catch(() => undefined);
   return result;
 }
+/** Use the last acknowledged draft, even when several keystrokes are queued. */
+export function saveComposerDraft(table: string, id: string, draft: import("./types").ComposerDraft,
+  cursor: { value: import("./types").ComposerDraft }) {
+  return enqueueWrite(async () => {
+    const result = await accountRequest("/api/data", { method: "POST",
+      body: JSON.stringify({ table, action: "update", args: [id, { composerDraft: draft }, [], cursor.value] }) });
+    if (result.value) cursor.value = draft;
+    return result.value;
+  });
+}
 export async function flushWrites() { await writeQueue; }
 function changed(tables: string[]) { window.dispatchEvent(new CustomEvent('data-changed', { detail: tables })); }
 interface Backend { read(name: string, filter?: ReadFilter): Promise<DataRow[]>; mutate(name: string, action: string, args: any[]): Promise<any> }

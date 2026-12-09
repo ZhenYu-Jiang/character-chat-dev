@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { db } from "./data-store";
+import { db, saveComposerDraft } from "./data-store";
 import type { ComposerDraft } from "./types";
 
 const empty = (): ComposerDraft => ({ text: "", ending: "" });
 /** Draft belongs to its parent, so deletion and exports include it automatically. */
 export function useComposerDraft(table: "roles" | "conversations" | "groupConversations", id: string) {
   const key = table + ":" + id;
+  const cursor = useRef({ value: empty() });
   const current = useRef({ key, draft: empty(), ready: false });
   const [view, setView] = useState(current.current);
   const [error, setError] = useState("");
@@ -31,6 +32,7 @@ export function useComposerDraft(table: "roles" | "conversations" | "groupConver
     db.table(table).get(id).then(row => {
       if (!active) return;
       current.current = { key, draft: { ...empty(), ...row?.composerDraft }, ready: !!row };
+      cursor.current = { value: current.current.draft };
       setView(current.current); setStatus(row ? "saved" : "error");
       if (!row) setError("会话不存在或已被删除，请返回列表检查");
     }).catch(() => { if (active) { setError("草稿读取失败，请重试读取后再输入"); setStatus("error"); } });
@@ -40,14 +42,14 @@ export function useComposerDraft(table: "roles" | "conversations" | "groupConver
   const save = useCallback((draft: ComposerDraft) => {
     const version = ++revision.current, requestGeneration = generation.current;
     setStatus("saving"); setError("");
-    void db.table(table).update(id, { composerDraft: draft }).then(count => {
+    void saveComposerDraft(table, id, draft, cursor.current).then(count => {
       if (!mounted.current || current.current.key !== key || generation.current !== requestGeneration) return;
       if (count) saved.current = Math.max(saved.current, version);
       if (version !== revision.current) return;
       setStatus(count ? "saved" : "error"); setError(count ? "" : "会话已删除，请先复制输入内容");
-    }).catch(() => {
+    }).catch((error) => {
       if (mounted.current && current.current.key === key && generation.current === requestGeneration && version === revision.current) {
-        setStatus("error"); setError("草稿保存失败，输入仍在页面中。可重试保存，或先复制内容。");
+        setStatus("error"); setError(error instanceof Error ? error.message : "草稿保存失败，输入仍在页面中。可重试保存，或先复制内容。");
       }
     });
   }, [key, table, id]);

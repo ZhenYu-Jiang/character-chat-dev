@@ -7,7 +7,7 @@ import { needsStoryDecision } from "./story-history";
 import { seedStoryState } from "./story-state";
 
 // A page may still be generating after another tab deletes its conversation.
-export async function saveGroupMessage(message: GroupMessage, options: { replaceId?: string; expectedHistory?: string } = {}) {
+export async function saveGroupMessage(message: GroupMessage, options: { editedInput?: GroupMessage; replaceId?: string; expectedHistory?: string } = {}) {
   await withDataTransaction("rw", async (db) => {
     const conversation = await db.groupConversations.get(message.groupConversationId);
     if (!conversation) throw new Error("群聊已被删除，请返回群聊列表");
@@ -28,6 +28,11 @@ export async function saveGroupMessage(message: GroupMessage, options: { replace
     if (message.inputMode === "settings") message = { ...message, storyMemories: [] };
     if (options.replaceId) {
       await preserveHistoryVersion("group", conversation.id, stored, "重新生成前", db);
+      if (options.editedInput) {
+        const prior = stored[stored.findIndex(m => m.id === options.replaceId) - 1];
+        if (!prior || !["narrator", "user"].includes(prior.role) || prior.id !== options.editedInput.id) throw new Error("原指令已变化，请刷新");
+        await db.groupMessages.update(prior.id, { content: options.editedInput.content });
+      }
       await db.groupMessages.bulkDelete(messageTail(stored, options.replaceId).map(row => row.id));
     }
     await db.groupMessages.put(message);

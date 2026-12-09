@@ -181,6 +181,13 @@ function applyStoredMutation(user: string, table: string, action: string, args: 
   } else if(action==='update') {
     if(typeof args[0]!=='string') throw new StoreError('记录编号无效');
     const data=rows(user,table,{field:'id',values:[args[0]]});
+    if (data.length && args[3] !== undefined) {
+      const current = data[0].composerDraft ?? { text: "", ending: "" };
+      const patch = args[1] as { composerDraft?: unknown };
+      if (![args[3], patch.composerDraft].some(draft => JSON.stringify(draft) === JSON.stringify(current))) {
+        throw new StoreError("另一页面已更新草稿，请先复制当前输入，再刷新核对。", 409);
+      }
+    }
     value=applyMutation(data,action,args);if(value===1) write(data[0]);
   } else if(action==='delete'||action==='bulkDelete') {
     const ids=action==='delete'?[args[0]]:args[0];

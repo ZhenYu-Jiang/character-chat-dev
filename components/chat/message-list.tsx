@@ -12,6 +12,7 @@ import { RoleAvatar } from "@/components/icons";
 
 interface Props {
   messages: Message[];
+  onEdit?: (replyId: string, text: string) => void;
   onRegenerate?: (id: string) => void;
   canRegenerate?: (id: string) => boolean;
   onDelete?: (message: Message) => void;
@@ -25,7 +26,7 @@ interface Props {
 }
 
 export default function MessageList({
-  messages, memories, currentState, initialState, onRegenerate, canRegenerate, onDelete,
+  messages, memories, currentState, initialState, onEdit, onRegenerate, canRegenerate, onDelete,
   roleName,
   roleAvatar,
   streamingContent,
@@ -59,11 +60,13 @@ export default function MessageList({
         </div>
       )}
 
-      {visibleMessages.map((msg) => (
+      {visibleMessages.map((msg, index) => (
         <MessageBubble
           key={msg.id}
           message={msg}
           previousState={previousStates?.get(msg.id)}
+          onEdit={onEdit && msg.role === "user" && visibleMessages[index+1]?.role === "assistant" && canRegenerate?.(visibleMessages[index+1].id)
+            ? text => onEdit(visibleMessages[index+1].id, text) : undefined}
           onDelete={onDelete ? () => onDelete(msg) : undefined}
           onRegenerate={msg.role === "assistant" && canRegenerate?.(msg.id) ? () => onRegenerate?.(msg.id) : undefined}
           laterCount={messages.length - messages.indexOf(msg) - 1}

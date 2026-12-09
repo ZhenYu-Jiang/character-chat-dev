@@ -186,7 +186,7 @@ export default function ChatPage() {
     } catch (err) { setErrorMsg("创作设置保存失败：" + (err instanceof Error ? err.message : "未知错误")); }
   }
 
-  async function handleSend(text: string, historySnapshot?: Message[], existingUser?: Message, replaceId?: string) {
+  async function handleSend(text: string, historySnapshot?: Message[], existingUser?: Message, replaceId?: string, edited = false) {
     if (!role || loadedId !== conversationId || requestRef.current) return;
     if (!existingUser && needsStoryDecision(messages.at(-1))) { setErrorMsg("请先修复、重试或跳过上一轮正文"); return; }
 
@@ -326,7 +326,7 @@ export default function ChatPage() {
         inputMode: mode, storyState: resolved.state, storyWarning: resolved.warning, storyReview: review,
       };
       controller.signal.throwIfAborted();
-      await saveStoryReply(conv, assistantMsg, resolved.memories, replaceId, historySignature(existingUser ? messages : [...baseMessages, userMsg]));
+      await saveStoryReply(conv, assistantMsg, resolved.memories, replaceId, historySignature(existingUser ? messages : [...baseMessages, userMsg]), edited ? userMsg : undefined);
       setMemories(await conversationMemories(conv.id));
       setMessages(await db.messages.where("conversationId").equals(conv.id).sortBy("timestamp"));
       setStreamingContent("");
@@ -385,11 +385,12 @@ export default function ChatPage() {
     } catch (err) { setErrorMsg("创建分支失败：" + (err instanceof Error ? err.message : "未知错误")); }
   }
 
-  async function handleRegenerate(replyId?: string) {
+  async function handleRegenerate(replyId?: string, editedText?: string) {
     if (requestRef.current) return;
     const context = regenerationContext(messages, replyId);
     if (!context) return;
-    await handleSend(context.user.content, context.history, context.user, context.replaceId);
+    const input = editedText ? { ...context.user, content: editedText } : context.user;
+    await handleSend(input.content, context.history, input, context.replaceId, !!editedText);
   }
 
   if (loadError) return <div role="alert" className="m-6 space-y-3"><p>{loadError}</p><button className="text-blue-600" onClick={() => { void load().catch(error => setLoadError(error.message)); }}>重新加载会话</button></div>;
@@ -519,6 +520,7 @@ export default function ChatPage() {
         initialState={seedStoryState(world, [role])}
         currentState={currentState}
         messages={messages}
+        onEdit={handleRegenerate}
         onRegenerate={handleRegenerate}
         canRegenerate={(id) => !!regenerationContext(messages, id)}
         onDelete={(message) => { if (!requestRef.current) openDeletion({ kind: "message", id: message.id, label: "这条消息及后续内容" }, async () => { stopSpeaking(); setStreamingContent(""); await load(); }); }}

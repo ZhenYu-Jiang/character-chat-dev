@@ -15,6 +15,7 @@ import { RoleAvatar, UserAvatarSvg } from "@/components/icons";
 interface Props {
   message: Message;
   previousState?: StoryState;
+  onEdit?: (text: string) => void;
   onRegenerate?: () => void;
   onDelete?: () => void;
   laterCount?: number;
@@ -24,7 +25,7 @@ interface Props {
   memories?: Array<MemorySource | string>;
 }
 
-function MessageBubble({ message, previousState, roleName, roleAvatar, memories, onRegenerate, onDelete, laterCount, disabled }: Props) {
+function MessageBubble({ message, previousState, roleName, roleAvatar, memories, onEdit, onRegenerate, onDelete, laterCount, disabled }: Props) {
   if (message.role === "system") return null;
 
   const isUser = message.role === "user";
@@ -58,7 +59,7 @@ function MessageBubble({ message, previousState, roleName, roleAvatar, memories,
             <StoryMessage content={message.content} snapshot={message.storyState} warning={message.storySkipped ? "已跳过本轮正文，后续从上次确认的位置继续。" : message.storyWarning} memories={memories} review={message.storyReview} />
           )}
         </div>
-        {onDelete && <MessageActions onRegenerate={onRegenerate} onDelete={onDelete} laterCount={laterCount} disabled={disabled} />}
+        {onDelete && <MessageActions edit={onEdit ? { text: message.content, submit: onEdit } : undefined} onRegenerate={onRegenerate} onDelete={onDelete} laterCount={laterCount} disabled={disabled} />}
         <StateChanges before={previousState} after={message.storyState} unconfirmed={!!message.storyWarning} />
         {message.stateRepaired && <p className="mt-1 text-xs text-gray-500">状态单独修复 · 正文未改动</p>}
         <ContextDetails trace={message.contextTrace} />

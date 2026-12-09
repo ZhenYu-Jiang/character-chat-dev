@@ -25,7 +25,7 @@ export function memoryContext(memories: MemorySource[], query: string): string {
 }
 
 /** Reply, snapshot and memories commit together. A failed regeneration leaves the old turn intact. */
-export async function saveStoryReply(conversation: Conversation, message: Message, memories: StoryMemory[], replaceId?: string, expectedHistory?: string) {
+export async function saveStoryReply(conversation: Conversation, message: Message, memories: StoryMemory[], replaceId?: string, expectedHistory?: string, editedInput?: Message) {
   await withDataTransaction("rw", async (db) => {
     if (!(await db.conversations.get(conversation.id))) throw new Error("会话已被删除");
     const storedMessages = await db.messages.where("conversationId").equals(conversation.id).sortBy("timestamp");
@@ -43,6 +43,12 @@ export async function saveStoryReply(conversation: Conversation, message: Messag
       const old = await db.messages.get(replaceId);
       if (!old || old.conversationId !== conversation.id || old.role !== "assistant") throw new Error("原回复已发生变化，请刷新后重试");
       await preserveHistoryVersion("single", conversation.id, storedMessages, "重新生成前", db);
+      if (editedInput) {
+        const prior = storedMessages[storedMessages.findIndex(m => m.id === replaceId) - 1];
+        if (prior?.role !== "user" || prior.id !== editedInput.id) throw new Error("原指令已变化，请刷新");
+        await db.messages.update(prior.id, { content: editedInput.content });
+        await db.summaryRecords.where("conversationId").equals(conversation.id).filter(s => s.originalMessageIds.includes(prior.id)).delete();
+      }
       await removeSingleTail(conversation.id, replaceId, db);
     }
     await db.messages.put(message);
