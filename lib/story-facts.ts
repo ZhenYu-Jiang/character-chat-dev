@@ -6,7 +6,7 @@ import type { GroupMessage, Message } from "./types";
 
 export interface StoryFactCut { source: string; quote: string; offset?: number }
 type StoryMessage = Message | GroupMessage;
-type Model = Pick<ChatOptions, "apiEndpoint" | "apiKey" | "model" | "temperature" | "maxTokens" | "thinkingMode" | "signal" | "contextTokenBudget">;
+type Model = Pick<ChatOptions, "usageScope" | "onUsage" | "apiEndpoint" | "apiKey" | "model" | "temperature" | "maxTokens" | "thinkingMode" | "signal" | "contextTokenBudget">;
 type FactCache = Map<string, StoryFactCut[]>;
 
 // The model selects clauses by number. It cannot write replacement facts.

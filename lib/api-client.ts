@@ -6,6 +6,7 @@ import { createSSEParser } from "./sse";
 export interface ChatOptions {
   jsonOutput?: boolean;
   generationMode?: Settings["generationMode"];
+  usageScope?: string;
   onUsage?: (usage: TokenUsage) => void;
   contextTokenBudget?: number;
   onContext?: (info: ContextBudgetInfo) => void;
@@ -99,7 +100,9 @@ export async function streamChat(options: ChatOptions): Promise<string> {
     timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   };
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-  const report = typeof window === "undefined" ? null : (await import("./usage-report")).usageReporter();
+  const report = typeof window === "undefined" ? null : await import("./usage-report")
+    .then(module => module.usageReporter(options.usageScope))
+    .catch(() => { window.dispatchEvent(new Event("usage-error")); return null; });
   let measured: Parameters<typeof usageFor>[0];
   let fullContent = "";
   let reasoning = "";

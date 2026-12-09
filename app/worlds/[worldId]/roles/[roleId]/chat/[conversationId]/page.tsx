@@ -258,8 +258,11 @@ export default function ChatPage() {
 
       const baseIds = new Set(baseMessages.map(message => message.id));
       const scopedMemories = (await conversationMemories(conv.id, replaceId)).filter(memory => memory.sourceMessageId ? baseIds.has(memory.sourceMessageId) : !replaceId || +new Date(memory.createdAt) < +new Date(userMsg.timestamp));
+      const usageScope = "chat/" + conv.id;
+      const trace: ContextTrace = { memoryText: "", memoryTotal: 0, memoryIncluded: 0,
+        loreNames: matchedEntries.map(entry => entry.name), constraints: userMsg.storyConstraints };
       const facts = await effectiveStoryFacts(scopedMemories, baseMessages, restoreStoryState(baseMessages, seedStoryState(world, [role])),
-        { ...settings, signal: controller.signal }, factCache.current);
+        { ...settings, signal: controller.signal, usageScope, onUsage: trackTurn(trace) }, factCache.current);
       const beforeState = facts.state;
 
       const summaries = await db.summaryRecords
@@ -272,8 +275,9 @@ export default function ChatPage() {
 
       const allMessages = [...baseMessages, userMsg];
       const recalled = buildMemoryLayers(facts.sources, text, memoryNotebook);
-      const trace: ContextTrace = { memoryText: recalled.text, memoryTotal: recalled.totalCount, memoryIncluded: recalled.includedCount,
-        loreNames: matchedEntries.map(entry => entry.name), constraints: userMsg.storyConstraints };
+      trace.memoryText = recalled.text;
+      trace.memoryTotal = recalled.totalCount;
+      trace.memoryIncluded = recalled.includedCount;
       const history: ChatMessage[] = buildStoryHistory(allMessages, true, beforeState, recalled.text, guide, preferences);
 
       const lastAssistantMsg = latestConfirmedReply(baseMessages);
@@ -300,7 +304,7 @@ export default function ChatPage() {
         model: settings.model,
         temperature: settings.temperature,
         maxTokens: settings.maxTokens,
-        generationMode: settings.generationMode, onUsage: trackTurn(trace),
+        generationMode: settings.generationMode, usageScope, onUsage: trackTurn(trace),
         contextTokenBudget: settings.contextTokenBudget, onContext: info => { trace.request ??= info; },
         thinkingMode: settings.thinkingMode,
         signal: controller.signal,
@@ -313,7 +317,7 @@ export default function ChatPage() {
 
       const { content: fullContent, resolved, review } = result;
       const storyFactCuts = mode === "settings" && !resolved.warning
-        ? await selectStoryFactCuts(text, [...facts.sources.map(s => s.content), ...beforeState.recentEvents], { ...settings, signal: controller.signal }) : undefined;
+        ? await selectStoryFactCuts(text, [...facts.sources.map(s => s.content), ...beforeState.recentEvents], { ...settings, signal: controller.signal, usageScope, onUsage: trackTurn(trace) }) : undefined;
       if (storyFactCuts?.length) resolved.state.recentEvents = resolved.state.recentEvents.map(event => withoutRetiredClauses(event, storyFactCuts)).filter(Boolean);
       if (replaceId && review?.status === "failed") throw new Error("本次校对未完成，原回复已保留。请重试。");
       if (replaceId && mode !== "query" && resolved.warning) throw new Error("本次状态信息未通过校验，原回复和记忆已保留。请重试。");
@@ -369,11 +373,14 @@ export default function ChatPage() {
     const controller = new AbortController(); requestRef.current = controller; setIsLoading(true); setErrorMsg(null);
     try {
       const previous = restoreStoryState(messages.slice(0, -1), seedStoryState(world, [role]));
+      const contextTrace: ContextTrace = reply.contextTrace ? structuredClone(reply.contextTrace) :
+        { memoryText: "", memoryTotal: 0, memoryIncluded: 0, loreNames: [] };
       const result = await repairStoryState(reply.content, { ...settings, signal: controller.signal, previous, preferences,
+        usageScope: "chat/" + conversation.id, onUsage: trackTurn(contextTrace),
         instruction: instruction.content, ending: instruction.storyEnding, constraints: instruction.storyConstraints });
       controller.signal.throwIfAborted();
       await saveStoryReply(conversation, { ...reply, content: result.content, storyState: result.resolved.state,
-        storyWarning: undefined, stateRepaired: true }, result.resolved.memories, reply.id, historySignature(messages));
+        contextTrace, storyWarning: undefined, stateRepaired: true }, result.resolved.memories, reply.id, historySignature(messages));
       await load();
     } catch (err) { setErrorMsg(controller.signal.aborted ? "已停止修复，原记录保留。" : (err instanceof Error ? err.message : "状态修复失败")); }
     finally { requestRef.current = null; setIsLoading(false); }
@@ -545,7 +552,7 @@ export default function ChatPage() {
         modes={<StoryModeSwitch mode={inputMode} onModeChange={setInputMode} disabled={isLoading} />}
         summary={[inputMode === "query" ? "询问／假设，不改变剧情" : inputMode === "settings" ? "修改设定，不续写剧情" : `${preferences.pacing === 'free' ? '自由续写' : '跟随指令'} · 正文约 ${preferences.minWords}–${preferences.maxWords} 字`, constraints ? "持续约束生效" : "", storyEnding.trim() ? "本轮边界已设" : ""].filter(Boolean).join(" · ")}
         settings={() => <>
-          <UsageSummary />
+          <UsageSummary conversation={conversation?.id} />
           <StoryGuideEditor value={guide} onSave={saveGuide} disabled={isLoading} />
           <StoryControls hideMode mode={inputMode} onModeChange={setInputMode} preferences={preferences} onPreferencesChange={savePreferences} disabled={isLoading} />
           <PersistentConstraints value={constraints} onSave={saveConstraints} disabled={isLoading} />

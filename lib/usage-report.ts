@@ -4,8 +4,7 @@ import type { TokenUsage } from "./token-usage";
 export function usageScope() {
   return window.location.pathname.match(/\b(?:chat|group-chat|novel)\/[\w-]+$/)?.[0] ?? "other";
 }
-export function usageReporter() {
-  const scope = usageScope();
+export function usageReporter(scope = usageScope()) {
   const owner = currentAccountId();
   return async (usage: TokenUsage) => {
     if (!owner || currentAccountId() !== owner) return;

@@ -5,14 +5,14 @@ import { usageScope } from "@/lib/usage-report";
 import type { TokenUsage } from "@/lib/token-usage";
 
 type Row = TokenUsage & { day: string; requests: number };
-export default function UsageSummary({ account = false }: { account?: boolean }) {
+export default function UsageSummary({ account = false, conversation }: { account?: boolean; conversation?: string }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
   useEffect(() => {
     let version = 0;
     const refresh = () => {
       const ticket = ++version;
-      const scope = account ? "" : "&scope=" + encodeURIComponent(usageScope());
+      const scope = account ? "" : "&scope=" + encodeURIComponent(conversation ? "chat/" + conversation : usageScope());
       accountRequest("/api/data?view=usage" + scope).then(result => {
         if (ticket === version) setRows(result);
       }).catch(() => { if (ticket === version) setError("用量暂时无法读取"); });
@@ -28,7 +28,7 @@ export default function UsageSummary({ account = false }: { account?: boolean })
       window.removeEventListener("usage-error", failed);
       window.removeEventListener("focus", refresh);
     };
-  }, [account]);
+  }, [account, conversation]);
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   return <details className="text-xs text-gray-500 dark:text-gray-400">
     <summary className="cursor-pointer">{account ? "账号用量" : "累计用量"} · {rows.some(r => r.estimated) && "约 "}{total.toLocaleString()} tokens {error}</summary>
