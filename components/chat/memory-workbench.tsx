@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildMemoryArchive, type MemorySource } from "@/lib/story-memory";
 import { archiveText, updateArchiveText, restoreArchiveText } from "@/lib/memory-layers";
-import type { MemoryNotebook } from "@/lib/types";
+import ContinuityEditor from "./continuity-editor";
+import type { GroupMessage, Message, MemoryNotebook } from "@/lib/types";
 
-export default function MemoryWorkbench({ memories, value, onSave, disabled }: {
+export default function MemoryWorkbench({ messages, memories, value, onSave, disabled }: {
+  messages: Array<Message | GroupMessage>;
   memories: MemorySource[]; value: MemoryNotebook; onSave: (value: MemoryNotebook) => Promise<void>; disabled?: boolean;
 }) {
   const archive = useMemo(() => buildMemoryArchive(memories), [memories]);
@@ -12,7 +14,8 @@ export default function MemoryWorkbench({ memories, value, onSave, disabled }: {
   const [edits, setEdits] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { setDraft(value.pinned); setEdits({}); }, [value]);
+  useEffect(() => { setDraft(value.pinned); }, [value.pinned]);
+  useEffect(() => { setEdits({}); }, [value.archives]);
   useEffect(() => { if (open) dialog.current?.showModal(); }, [open]);
   async function save(next: MemoryNotebook) {
     setBusy(true); setError("");
@@ -30,6 +33,7 @@ export default function MemoryWorkbench({ memories, value, onSave, disabled }: {
       <label>固定关键事实<textarea aria-label="固定关键事实" value={draft} onChange={e => setDraft(e.target.value)} maxLength={4000} rows={3} disabled={busy || disabled}
         placeholder="例如：顾宁尚不知道信件内容；两人约定雨停后再讨论出发。" className="mt-1 w-full rounded border border-gray-300 bg-white p-2 dark:border-gray-600 dark:bg-gray-800" /></label>
       <button disabled={busy || disabled || draft === value.pinned} onClick={() => save({ ...value, pinned: draft.trim() })} className="my-2 text-blue-600 disabled:opacity-40 dark:text-blue-400">保存关键事实</button>
+      <ContinuityEditor messages={messages} value={value} disabled={busy || disabled} onSave={save} />
       {archive.batches.map(batch => {
         const current = archiveText(batch, value); const edited = edits[batch.fingerprint] ?? current;
         const prior = value.archives.find(edit => edit.fingerprint === batch.fingerprint);

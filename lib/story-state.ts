@@ -22,6 +22,7 @@ export type CharacterField = keyof typeof characterFields;
 export type CharacterStateFields = Partial<Record<CharacterField, string>>;
 export interface InitialCharacterState { id: string; name: string; fields: CharacterStateFields }
 export interface StoryCharacter {
+  inventoryUncertain?: boolean;
   id: string;
   name: string;
   present: boolean;
@@ -82,7 +83,7 @@ export function validStoryDelta(value: unknown): value is StoryDelta {
 export function validStoryState(value: unknown): value is StoryState {
   return validStoryDelta(value) && (!Object.hasOwn(value, "initialCharacters") || (Array.isArray((value as StoryState).initialCharacters) && (value as StoryState).initialCharacters!.every((c) => object(c) && typeof c.id === "string" && !!c.id && typeof c.name === "string" && validCharacterFields(c.fields)))) && (!Object.hasOwn(value, "legacyNotes") || typeof (value as StoryState).legacyNotes === "string") && object(value.scene) && ["location", "atmosphere", "time"].every((k) => typeof (value.scene as Record<string, unknown>)[k] === "string") &&
     typeof value.worldNotes === "string" && Array.isArray(value.profiles) && Array.isArray(value.recentEvents) &&
-    Array.isArray(value.characters) && value.characters.every((c) => typeof c.name === "string" && typeof c.present === "boolean" && object(c.fields) && object(c.extras));
+    Array.isArray(value.characters) && value.characters.every((c) => typeof c.name === "string" && typeof c.present === "boolean" && ((c as StoryCharacter).inventoryUncertain === undefined || typeof (c as StoryCharacter).inventoryUncertain === "boolean") && object(c.fields) && object(c.extras));
 }
 export function validStoryPreferences(value: unknown): value is StoryPreferences {
   return object(value) && Number.isInteger(value.minWords) && Number.isInteger(value.maxWords) &&
@@ -99,6 +100,10 @@ export function seedStoryState(world: { name: string; description: string } | un
     worldNotes: world ? `${world.name}\n${world.description}` : "",
     profiles: roles.map((r) => ({ id: r.id, name: r.name, description: r.systemPrompt })) };
 }
+export function currentCharacterFields(character: StoryCharacter) {
+  return character.inventoryUncertain ? { ...character.fields, inventory: "未明确" } : character.fields;
+}
+
 export function latestStoryState(messages: Array<{ storyState?: StoryState; inputMode?: StoryInputMode }>, seed: StoryState): StoryState {
   for (let i = messages.length - 1; i >= 0; i--) if (messages[i].inputMode !== "query" && validStoryState(messages[i].storyState)) return messages[i].storyState!;
   return seed;
@@ -126,6 +131,20 @@ export function mergeStoryState(previous: StoryState, delta: StoryDelta | null, 
       else if (meaningful(value) && (key !== "thoughts" || !missingThought(value))) character.fields[key as CharacterField] = value;
     }
     for (const [key, value] of Object.entries(patch.extras ?? {})) if (extraFields.includes(key) && meaningful(value)) character.extras[key] = value;
+  }
+  for (const character of state.characters) {
+    const prior = previous.characters.find(c => c.id === character.id);
+    const inventory = character.fields.inventory;
+    if (!prior || !inventory || inventory === "无" || inventory !== prior.fields.inventory) {
+      delete character.inventoryUncertain;
+      continue;
+    }
+    const change = delta.characters?.find(c => c.id === character.id);
+    const moved = (previous.scene.location && state.scene.location !== previous.scene.location) ||
+      (prior.fields.location && character.fields.location !== prior.fields.location);
+    const jumped = state.scene.time !== previous.scene.time && /次日|翌日|隔日|[天日周月年]后|多年|数月/.test(state.scene.time);
+    if (mode === "settings" && change?.fields?.inventory && meaningful(change.fields.inventory)) delete character.inventoryUncertain;
+    else if (mode === "story" && character.present && (moved || jumped)) character.inventoryUncertain = true;
   }
   if (delta.worldNotes?.trim() && (mode === "settings" || !state.worldNotes)) state.worldNotes = delta.worldNotes;
   for (const profile of delta.profiles ?? []) {
@@ -166,6 +185,7 @@ export function unreviewedInventory(character: StoryCharacter, delta: StoryDelta
   const patch = delta?.characters?.find(update => update.id === character.id);
   if (!character.present && patch?.present !== false) return false;
   if (!character.fields.inventory?.trim()) return false;
+  if (character.inventoryUncertain) return true;
   const value = patch?.fields?.inventory;
   return value === undefined || ["未知", "未明确", "未变化", "同上"].includes(value.trim());
 }

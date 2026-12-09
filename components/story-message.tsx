@@ -21,7 +21,7 @@ export default function StoryMessage({ content, snapshot, memories, warning, pen
   const absent = state?.characters.filter((c) => !c.present) ?? [];
   const notebook = memories ?? (unconfirmed ? [] : story.delta?.memories?.map((m) => m.content)) ?? [];
   const inventoryFreshness = (character: StoryCharacter) => !pending && !unconfirmed && unreviewedInventory(character, appliedDelta)
-    ? <span className="ml-1 text-amber-600 dark:text-amber-400">（沿用上次记录，本轮未核对）</span> : null;
+    ? <span className="ml-1 text-amber-600 dark:text-amber-400">{character.inventoryUncertain ? "（转场前记录，当前携带情况待核对）" : "（沿用上次记录，本轮未核对）"}</span> : null;
   const freshness = (character: StoryCharacter, key: CharacterField) => !pending && unreviewedCharacterFields(character, appliedDelta).some(field => field === key)
     ? <span className="ml-1 text-amber-600 dark:text-amber-400">（上次记录，本轮未更新）</span> : null;
   return <div className="space-y-4 min-w-0 break-words">

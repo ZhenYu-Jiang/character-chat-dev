@@ -513,7 +513,7 @@ export default function ChatPage() {
         </div>
       )}
 
-      <MemoryWorkbench memories={memories} value={memoryNotebook} onSave={saveMemoryNotebook} disabled={isLoading} />
+      <MemoryWorkbench messages={messages} memories={memories} value={memoryNotebook} onSave={saveMemoryNotebook} disabled={isLoading} />
       {conversation && <HistoryVersions kind="single" id={conversation.id} messages={messages} disabled={isLoading} onRestored={load} />}
       <MessageList
         memories={memories}

@@ -1,4 +1,4 @@
-import { characterFields, defaultStoryPreferences, type StoryInputMode, type StoryPreferences, type StoryState } from "./story-state";
+import { currentCharacterFields, characterFields, defaultStoryPreferences, type StoryInputMode, type StoryPreferences, type StoryState } from "./story-state";
 
 import { directorRules } from "./director-context";
 
@@ -70,7 +70,7 @@ export function buildStoryMaterial(state: StoryState, context: { scenario?: stri
     开局场景_仅作历史参考: context.scenario || "",
     开局状态_仅补充当前尚未明确的字段: initialFallback,
     本轮之前的场景_当前有效: state.scene,
-    本轮之前的人物状态_当前有效: state.characters,
+    本轮之前的人物状态_当前有效: state.characters.map(c => ({ ...c, fields: currentCharacterFields(c) })),
     近期已发生事件: state.recentEvents,
     相关世界知识: context.lorebook || "",
     本剧情线长期记忆_历史记录: context.memories || "",

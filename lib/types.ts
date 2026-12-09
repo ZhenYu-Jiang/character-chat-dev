@@ -13,7 +13,13 @@ export interface ChapterDraft {
 export interface ComposerDraft { text: string; ending: string; chapter?: ChapterDraft }
 
 export interface MemoryArchiveEdit { fingerprint: string; sourceIds: string[]; summary: string; previous: string[] }
-export interface MemoryNotebook { pinned: string; archives: MemoryArchiveEdit[] }
+export interface ContinuityNote {
+  kind: "secret" | "plan" | "correction" | "item" | "relationship";
+  text: string;
+  knownBy: string;
+  status: "active" | "done" | "retired";
+}
+export interface MemoryNotebook { notes?: ContinuityNote[]; pinned: string; archives: MemoryArchiveEdit[] }
 
 export interface ContextTrace {
   usage?: import("./token-usage").TokenUsage;
