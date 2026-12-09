@@ -109,7 +109,8 @@ export function applyStoryReview(draft: string, response: string, previous: Stor
 export async function reviewStoryReply(draft: string, options: ReviewedStoryOptions): Promise<ReviewedStory> {
   const { previous, mode, preferences, onPhase, reviewInput } = options;
   const original = resolveStoryReply(draft, previous, mode, preferences.extraFields);
-  if (mode !== "story" || preferences.review !== true) return { content: draft, resolved: original };
+  const review = options.generationMode === "careful" || (options.generationMode !== "economy" && preferences.review === true);
+  if (mode !== "story" || !review) return { content: draft, resolved: original };
   options.signal?.throwIfAborted();
   try {
     if (!original.parsed.delta) throw new Error("回复的状态信息不完整，需重新生成");
@@ -148,6 +149,10 @@ export async function generateReviewedStory(options: ReviewedStoryOptions): Prom
   options.signal?.throwIfAborted();
   const parsed = parseStoryResponse(draft);
   if (options.mode === "story" && !parsed.delta && parsed.format !== "legacy" && parsed.narrative.trim()) {
+    if (options.generationMode === "economy") {
+      const resolved = resolveStoryReply(draft, options.previous, "story", options.preferences.extraFields);
+      return { content: draft, resolved: { ...resolved, warning: "节省模式已保留正文，可点「仅修复状态」后继续。" } };
+    }
     options.onPhase?.("reviewing");
     try {
       const repaired = await repairStoryState(draft, { ...options, instruction: options.reviewInput?.instruction ?? "",

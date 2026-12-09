@@ -38,6 +38,8 @@ import StoryBoundary from "@/components/chat/story-boundary";
 import { matchConversationLorebook, buildLorebookContext } from "@/lib/lorebook-matcher";
 import { messageMemorySources, type MemorySource } from "@/lib/story-memory";
 import { defaultStoryPreferences, seedStoryState, type StoryInputMode, type StoryPreferences } from "@/lib/story-state";
+import UsageSummary from "@/components/chat/usage-summary";
+import { trackTurn, limitAutoRun } from "@/lib/token-usage";
 import ConversationDock from "@/components/chat/conversation-dock";
 import StoryControls, { StoryModeSwitch } from "@/components/chat/story-controls";
 import StoryGuideEditor from "@/components/chat/story-guide-editor";
@@ -65,7 +67,7 @@ export default function GroupChatDetailPage() {
   const [memoryNotebook, setMemoryNotebook] = useState<MemoryNotebook>(emptyMemoryNotebook);
   const [speakers, setSpeakers] = useState<SpeakerSettings>({ mode: "ordered", mutedRoleIds: [] });
   const [speakingName, setSpeakingName] = useState("");
-  const [autoSettings, setAutoSettings] = useState({ roundLimit: 5, delayMs: 1500 });
+  const [autoSettings, setAutoSettings] = useState<import("@/lib/types").AutoDialogueSettings>({ roundLimit: 5, delayMs: 1500 });
   const [pausePending, setPausePending] = useState(false);
   const pauseRef = useRef(false);
   const gapRef = useRef<AbortController | null>(null);
@@ -219,7 +221,8 @@ export default function GroupChatDetailPage() {
         speakerRole: { id: speaker.id, name: speaker.name, systemPrompt: speaker.systemPrompt },
         allRoles: members.map((r) => ({ id: r.id, name: r.name, systemPrompt: r.systemPrompt, description: r.description })),
         background: buildStoryMaterial({ ...state, profiles: state.profiles.filter(p => p.id === speaker.id) }, { lorebook: buildLorebookContext(entries) }) + "\n" + recalled.text,
-        constraints: turnConstraints, contextTokenBudget: settings.contextTokenBudget, onContext: info => { trace.request = info; },
+        constraints: turnConstraints, generationMode: settings.generationMode, onUsage: trackTurn(trace),
+        contextTokenBudget: settings.contextTokenBudget, onContext: info => { trace.request = info; },
         messages: history, signal: requestRef.current?.signal, apiEndpoint: settings.apiEndpoint, apiKey: settings.apiKey,
         model: settings.model, temperature: settings.temperature, maxTokens: settings.maxTokens, thinkingMode: settings.thinkingMode,
         onChunk: (c) => setStreamingContent(c),
@@ -285,6 +288,7 @@ export default function GroupChatDetailPage() {
         ending: narratorMsg.storyEnding,
         material: buildStoryMaterial(beforeState, { lorebook }),
         memories: recalled.text,
+        generationMode: settings.generationMode, onUsage: trackTurn(trace),
         contextTokenBudget: settings.contextTokenBudget, onContext: info => { trace.request ??= info; },
         messages: history.slice(-settings.contextMessageLimit), signal: requestRef.current?.signal, apiEndpoint: settings.apiEndpoint, apiKey: settings.apiKey,
         model: settings.model, temperature: settings.temperature, maxTokens: settings.maxTokens, thinkingMode: settings.thinkingMode,
@@ -348,6 +352,7 @@ export default function GroupChatDetailPage() {
     pauseRef.current = false; setPausePending(false);
     setAutoRunning(true); setAutoRounds(0); setIsLoading(true);
     setError(""); setNotice(""); setStreamingContent("");
+    limitAutoRun(controller.signal, autoSettings.tokenLimit);
     let firstDirection = input.trim();
     let completed = 0;
     try {
@@ -599,6 +604,10 @@ export default function GroupChatDetailPage() {
       <details className="shrink-0 px-4 py-1 text-xs text-gray-500 dark:text-gray-400">
         <summary className="cursor-pointer">自动对话设置 · {autoSettings.roundLimit || "不限"} 轮 / 间隔 {autoSettings.delayMs / 1000} 秒</summary>
         <div className="flex flex-wrap items-center gap-3 py-2">
+          <label>本次 Token 预算 <select aria-label="自动对话 Token 预算" value={autoSettings.tokenLimit ?? 0} disabled={isLoading}
+            onChange={e => saveAutoSettings({ ...autoSettings, tokenLimit: Number(e.target.value) })} className="rounded border bg-white p-1 dark:bg-gray-800">
+            {[0, 10000, 30000, 50000, 100000].map(n => <option key={n} value={n}>{n || "不限"}</option>)}
+          </select></label>
           <label>自动轮数 <select aria-label="自动轮数" value={autoSettings.roundLimit} disabled={isLoading} onChange={e => saveAutoSettings({ ...autoSettings, roundLimit: Number(e.target.value) })} className="rounded border bg-white p-1 dark:bg-gray-800">
             {[1, 3, 5, 10, 0].map(n => <option key={n} value={n}>{n || "不限"}</option>)}
           </select></label>
@@ -622,6 +631,7 @@ export default function GroupChatDetailPage() {
         </div>
         <p className="pb-1">自然接话优先选择被点名的角色，否则由上一位的下一位接话。暂停发言不会删除角色或历史。</p>
       </details>}
+      <UsageSummary />
       {isStory && <StoryGuideEditor key={groupConvId} value={guide} onSave={saveGuide} disabled={isLoading} />}
       {isStory && <StoryControls hideMode mode={inputMode} onModeChange={setInputMode} preferences={preferences} onPreferencesChange={savePreferences} disabled={isLoading} />}
           <PersistentConstraints value={constraints} onSave={saveConstraints} disabled={isLoading} />

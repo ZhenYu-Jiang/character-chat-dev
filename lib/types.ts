@@ -8,12 +8,13 @@ export interface MemoryArchiveEdit { fingerprint: string; sourceIds: string[]; s
 export interface MemoryNotebook { pinned: string; archives: MemoryArchiveEdit[] }
 
 export interface ContextTrace {
+  usage?: import("./token-usage").TokenUsage;
   memoryText: string; memoryTotal: number; memoryIncluded: number; loreNames: string[]; constraints?: string;
   request?: { estimatedTokens: number; budget: number; omittedMessages: number };
 }
 export interface SpeakerSettings { mode: "ordered" | "natural" | "manual"; mutedRoleIds: string[]; speakerRoleId?: string }
 
-export interface AutoDialogueSettings { roundLimit: number; delayMs: number }
+export interface AutoDialogueSettings { tokenLimit?: number; roundLimit: number; delayMs: number }
 
 export interface World {
   storyGuide?: StoryGuide;
@@ -178,6 +179,7 @@ export interface TTSConfig {
 }
 
 export interface Settings {
+  generationMode?: "economy" | "standard" | "careful";
   contextTokenBudget?: number;
   thinkingMode?: "default" | "enabled" | "disabled";
   id: string;

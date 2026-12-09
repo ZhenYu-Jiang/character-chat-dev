@@ -1,5 +1,6 @@
 "use client";
 
+import UsageSummary from "@/components/chat/usage-summary";
 import { chapterPassages, chapterRecall, selectChapterSummary } from "@/lib/novel-continuity";
 import { createId } from "@/lib/ids";
 
@@ -171,7 +172,7 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
     try {
       const passages = chapterPassages(pendingContent);
       let summary = selectChapterSummary(passages);
-      if (settings && passages.length > 1) {
+      if (settings && settings.generationMode !== "economy" && passages.length > 1) {
         try {
           const selection = await streamChat({ ...settings, signal: controller.signal, timeoutMs: 15000, temperature: 0.3, maxTokens: 150, messages: [{ role: "system", content: "选出本章最能交代关键事件、真实身份、各人物知道什么和尚未完成的计划的1至5个原句编号。优先选择主语明确的句子，必要时连选相邻句保留视角。只返回整数数组，如 [2,5]。" }, { role: "user", content: passages.map((line, i) => `${i + 1}. ${line}`).join("\n") }], onChunk: () => {} });
           summary = selectChapterSummary(passages, selection);
@@ -373,6 +374,7 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
       <div className="border-t border-gray-200 dark:border-gray-800 p-4 shrink-0">
         {error && <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
         {notice && <p role="status" className="mb-2 text-sm text-gray-500 dark:text-gray-400">{notice}</p>}
+        <UsageSummary />
         <div className="flex items-end gap-2 max-w-4xl mx-auto">
           <textarea
             aria-label="小说剧情要求"

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import AccountSettings from "@/components/settings/account-settings";
 import { useDeletion } from "@/components/deletion-provider";
+import UsageSummary from "@/components/chat/usage-summary";
 import ApiSettings from "@/components/settings/api-settings";
 import ThemeToggle from "@/components/settings/theme-toggle";
 import ExportDialog from "@/components/import-export/export-dialog";
@@ -27,6 +28,7 @@ export default function SettingsPage() {
               API 配置
             </h2>
             <ApiSettings />
+            <UsageSummary account />
           </section>
 
           <section className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-5">

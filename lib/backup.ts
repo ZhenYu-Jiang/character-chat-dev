@@ -101,7 +101,7 @@ export function normalizeBackup(input: unknown): ExportData {
       }
       if (name === "groupConversations" && row.autoSettings !== undefined) {
         const auto = row.autoSettings as Record<string, unknown> | null;
-        if (!auto || ![0, 1, 3, 5, 10].includes(auto.roundLimit as number) || ![500, 1500, 3000, 5000].includes(auto.delayMs as number)) fail("autoSettings");
+        if (!auto || (auto.tokenLimit !== undefined && ![0, 10000, 30000, 50000, 100000].includes(auto.tokenLimit as number)) || ![0, 1, 3, 5, 10].includes(auto.roundLimit as number) || ![500, 1500, 3000, 5000].includes(auto.delayMs as number)) fail("autoSettings");
       }
       if (name === "roles" && row.initialState !== undefined && !validCharacterFields(row.initialState)) fail("initialState");
       if (name === "messages" || name === "groupMessages") {

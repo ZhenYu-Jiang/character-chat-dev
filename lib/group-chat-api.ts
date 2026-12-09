@@ -9,6 +9,8 @@ import type { StoryGuide } from "./story-guide";
 
 export interface GroupChatBaseOptions {
   contextTokenBudget?: number;
+  generationMode?: Settings["generationMode"];
+  onUsage?: ChatOptions["onUsage"];
   onContext?: ChatOptions["onContext"];
   thinkingMode?: Settings["thinkingMode"];
   apiEndpoint: string;

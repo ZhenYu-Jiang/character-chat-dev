@@ -1,9 +1,12 @@
 import type { ChatMessage, Settings } from "./types";
 import { fitContextBudget, type ContextBudgetInfo } from "./context-budget";
+import { checkBudget, countUsage, usageFor, type TokenUsage } from "./token-usage";
 import { createSSEParser } from "./sse";
 
 export interface ChatOptions {
   jsonOutput?: boolean;
+  generationMode?: Settings["generationMode"];
+  onUsage?: (usage: TokenUsage) => void;
   contextTokenBudget?: number;
   onContext?: (info: ContextBudgetInfo) => void;
   apiEndpoint: string;
@@ -96,10 +99,17 @@ export async function streamChat(options: ChatOptions): Promise<string> {
     timer = setTimeout(() => { timedOut = true; controller.abort(); }, timeoutMs);
   };
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  const report = typeof window === "undefined" ? null : (await import("./usage-report")).usageReporter();
+  let measured: Parameters<typeof usageFor>[0];
+  let fullContent = "";
+  let reasoning = "";
+  let estimatedInput = 0;
   resetTimeout();
   try {
     const context = fitContextBudget(messages, options.contextTokenBudget);
     options.onContext?.(context.info);
+    estimatedInput = context.info.estimatedTokens;
+    checkBudget(signal, estimatedInput, maxTokens);
     const url = apiUrl(apiEndpoint, "chat/completions");
     const thinking = options.thinking ?? (isDeepSeekEndpoint(apiEndpoint) && (options.thinkingMode === "enabled" || options.thinkingMode === "disabled") ? options.thinkingMode : undefined);
     const response = await fetch(url, {
@@ -114,6 +124,8 @@ export async function streamChat(options: ChatOptions): Promise<string> {
         temperature: temperature ?? 0.7,
         max_tokens: maxTokens ?? 2048,
         stream: true,
+        ...(["api.openai.com", "api.deepseek.com"].includes(new URL(url).hostname)
+          ? { stream_options: { include_usage: true } } : {}),
         ...(options.jsonOutput && isDeepSeekEndpoint(apiEndpoint) ? { response_format: { type: "json_object" } } : {}),
         ...(thinking ? { thinking: { type: thinking } } : {}),
       }),
@@ -128,8 +140,11 @@ export async function streamChat(options: ChatOptions): Promise<string> {
     if (response.headers.get("content-type")?.includes("application/json")) {
       const json = await response.json();
       if (json.error) throw new Error(parseErrorMessage(response.status, JSON.stringify(json)));
+      measured = json.usage;
+      reasoning = json.choices?.[0]?.message?.reasoning_content || "";
       const content = json.choices?.[0]?.message?.content;
       if (typeof content !== "string" || !content.trim()) throw emptyReplyError(json.choices?.[0]?.finish_reason, maxTokens, !!json.choices?.[0]?.message?.reasoning_content);
+      fullContent = content;
       onChunk(content);
       if (json.choices?.[0]?.finish_reason === "length") throw new IncompleteReplyError(content, maxTokens);
       return content;
@@ -138,10 +153,8 @@ export async function streamChat(options: ChatOptions): Promise<string> {
     if (!reader) throw new Error("无法读取响应流");
 
     const decoder = new TextDecoder();
-    let fullContent = "";
     let finished = false;
     let finishReason: unknown;
-    let hasReasoning = false;
     let lastUpdate = 0;
     const parser = createSSEParser((data) => {
       if (finished) return;
@@ -151,7 +164,8 @@ export async function streamChat(options: ChatOptions): Promise<string> {
       catch { throw new Error("API 返回了无效的流式数据，请重试"); }
       if (parsed.error) throw new Error(parseErrorMessage(response.status, data));
       if (parsed.choices?.[0]?.finish_reason) finishReason = parsed.choices[0].finish_reason;
-      if (parsed.choices?.[0]?.delta?.reasoning_content) hasReasoning = true;
+      if (parsed.usage) measured = parsed.usage;
+      reasoning += parsed.choices?.[0]?.delta?.reasoning_content || "";
       const content = parsed.choices?.[0]?.delta?.content;
       if (typeof content === "string") {
         fullContent += content;
@@ -164,7 +178,7 @@ export async function streamChat(options: ChatOptions): Promise<string> {
       resetTimeout();
       parser.push(decoder.decode(value, { stream: true }));
     }
-    if (!fullContent.trim()) throw emptyReplyError(finishReason, maxTokens, hasReasoning);
+    if (!fullContent.trim()) throw emptyReplyError(finishReason, maxTokens, !!reasoning);
     onChunk(fullContent);
     if (finishReason === "length") throw new IncompleteReplyError(fullContent, maxTokens);
     return fullContent;
@@ -174,6 +188,12 @@ export async function streamChat(options: ChatOptions): Promise<string> {
   } finally {
     clearTimeout(timer);
     signal?.removeEventListener("abort", abort);
+    if (measured || fullContent || reasoning) {
+      const usage = usageFor(measured, estimatedInput, fullContent + reasoning);
+      options.onUsage?.(usage);
+      countUsage(signal, usage);
+      void report?.(usage);
+    }
     if (reader) { await reader.cancel().catch(() => {}); reader.releaseLock(); }
   }
 }

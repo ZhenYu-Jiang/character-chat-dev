@@ -23,6 +23,8 @@ import { regenerationContext } from "@/lib/chat-history";
 import { matchConversationLorebook, buildLorebookContext } from "@/lib/lorebook-matcher";
 import { conversationMemories, saveStoryReply, branchStoryConversation } from "@/lib/story-session";
 import { defaultStoryPreferences, seedStoryState, type StoryInputMode, type StoryPreferences } from "@/lib/story-state";
+import UsageSummary from "@/components/chat/usage-summary";
+import { trackTurn } from "@/lib/token-usage";
 import ConversationDock from "@/components/chat/conversation-dock";
 import StoryControls, { StoryModeSwitch } from "@/components/chat/story-controls";
 import StoryGuideEditor from "@/components/chat/story-guide-editor";
@@ -296,6 +298,7 @@ export default function ChatPage() {
         model: settings.model,
         temperature: settings.temperature,
         maxTokens: settings.maxTokens,
+        generationMode: settings.generationMode, onUsage: trackTurn(trace),
         contextTokenBudget: settings.contextTokenBudget, onContext: info => { trace.request ??= info; },
         thinkingMode: settings.thinkingMode,
         signal: controller.signal,
@@ -537,6 +540,7 @@ export default function ChatPage() {
         modes={<StoryModeSwitch mode={inputMode} onModeChange={setInputMode} disabled={isLoading} />}
         summary={[inputMode === "query" ? "询问／假设，不改变剧情" : inputMode === "settings" ? "修改设定，不续写剧情" : `${preferences.pacing === 'free' ? '自由续写' : '跟随指令'} · 正文约 ${preferences.minWords}–${preferences.maxWords} 字`, constraints ? "持续约束生效" : "", storyEnding.trim() ? "本轮边界已设" : ""].filter(Boolean).join(" · ")}
         settings={() => <>
+          <UsageSummary />
           <StoryGuideEditor value={guide} onSave={saveGuide} disabled={isLoading} />
           <StoryControls hideMode mode={inputMode} onModeChange={setInputMode} preferences={preferences} onPreferencesChange={savePreferences} disabled={isLoading} />
           <PersistentConstraints value={constraints} onSave={saveConstraints} disabled={isLoading} />

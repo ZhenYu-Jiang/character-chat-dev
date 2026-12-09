@@ -4,6 +4,7 @@ import { collections, reviveData, type ReadFilter, type DataRow, type DataVersio
 import { DataTransaction } from './data-transaction';
 type Database = typeof legacyDb;
 let accountId = '', dataEpoch = 0;
+export function currentAccountId() { return accountId; }
 export function bindAccount(id: string, epoch = 0) { accountId = id; dataEpoch = epoch; }
 export async function accountRequest(path: string, init: RequestInit = {}) {
   const owner = accountId;

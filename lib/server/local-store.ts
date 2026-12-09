@@ -21,6 +21,29 @@ CREATE TABLE IF NOT EXISTS login_attempts (name TEXT PRIMARY KEY, count INTEGER 
 sqlite.exec(`CREATE TABLE IF NOT EXISTS local_backups (user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, id TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY(user_id,id));
 CREATE TABLE IF NOT EXISTS backup_status (user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, attempted_at INTEGER NOT NULL, error TEXT);
 CREATE TABLE IF NOT EXISTS data_epochs (user_id TEXT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE, epoch INTEGER NOT NULL);`);
+sqlite.exec(`CREATE TABLE IF NOT EXISTS daily_usage (
+  user_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE, day TEXT NOT NULL,
+  scope TEXT NOT NULL, estimated INTEGER NOT NULL, input INTEGER NOT NULL, output INTEGER NOT NULL,
+  total INTEGER NOT NULL, requests INTEGER NOT NULL, PRIMARY KEY(user_id,day,scope,estimated))`);
+
+export function recordUsage(user: string, data: Record<string, unknown>) {
+  const { scope, estimated, input, output, total } = data;
+  if (typeof scope !== 'string' || !/^(?:other|(?:chat|group-chat|novel)\/[\w-]{1,128})$/.test(scope) ||
+      typeof estimated !== 'boolean' || ![input, output, total].every(n => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= 100000000)) {
+    throw new StoreError('用量数据无效');
+  }
+  sqlite.prepare(`INSERT INTO daily_usage VALUES (?,date('now','localtime'),?,?,?,?,?,1)
+    ON CONFLICT(user_id,day,scope,estimated) DO UPDATE SET input=input+excluded.input,
+    output=output+excluded.output,total=total+excluded.total,requests=requests+1`)
+    .run(user,scope,Number(estimated),input,output,total);
+}
+
+export function usageHistory(user: string, scope: string | null) {
+  return sqlite.prepare(`SELECT day,estimated,SUM(input) AS input,SUM(output) AS output,
+    SUM(total) AS total,SUM(requests) AS requests FROM daily_usage
+    WHERE user_id=? AND (? IS NULL OR scope=?) GROUP BY day,estimated ORDER BY day DESC`).all(user,scope,scope);
+}
+
 export class StoreError extends Error { constructor(message: string, public status = 400, public code?: string) { super(message); } }
 function encode(value: unknown, secret: boolean) {
   const text = JSON.stringify(value); if (!secret) return text;

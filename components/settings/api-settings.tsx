@@ -140,7 +140,7 @@ export default function ApiSettings() {
       if (!form.model.trim()) throw new Error("请输入模型名称");
       if (form.contextTokenBudget !== undefined && (!Number.isInteger(form.contextTokenBudget) || form.contextTokenBudget < 1000 || form.contextTokenBudget > 200000)) throw new Error("输入上下文预算须为 1000—200000 的整数");
       if (!Number.isInteger(form.maxTokens) || form.maxTokens < 1) throw new Error("Max Tokens 必须是正整数");
-      const updated = await saveSettings({ apiEndpoint: form.apiEndpoint.trim().replace(/\/+$/, ""), apiKey: form.apiKey.trim(), model: form.model.trim(), temperature: form.temperature, maxTokens: form.maxTokens, contextMessageLimit: form.contextMessageLimit, contextTokenBudget: form.contextTokenBudget ?? 24000, thinkingMode: form.thinkingMode ?? "default" });
+      const updated = await saveSettings({ generationMode: form.generationMode ?? "standard", apiEndpoint: form.apiEndpoint.trim().replace(/\/+$/, ""), apiKey: form.apiKey.trim(), model: form.model.trim(), temperature: form.temperature, maxTokens: form.maxTokens, contextMessageLimit: form.contextMessageLimit, contextTokenBudget: form.contextTokenBudget ?? 24000, thinkingMode: form.thinkingMode ?? "default" });
       setSettings(updated);
       setForm(updated);
       setSelectedProvider(detectProvider(updated.apiEndpoint));
@@ -319,6 +319,15 @@ export default function ApiSettings() {
       </div>
 
       <div>
+        <label className="mb-4 block text-sm">生成策略
+          <select value={form.generationMode ?? "standard"} onChange={e => updateField("generationMode", e.target.value as Settings["generationMode"])}
+            className="mt-1 block w-full rounded-lg border bg-white p-2 dark:bg-gray-800">
+            <option value="economy">节省 · 手动修复状态，小说本地摘记</option>
+            <option value="standard">标准 · 自动修复，按会话设置校对</option>
+            <option value="careful">精细 · 自动修复并校对每轮剧情</option>
+          </select>
+          <span className="mt-1 block text-xs text-gray-500">节省模式关闭剧情自动校对。标准和精细模式保存小说时会请求模型选取摘要。修改设定可能需要额外核对旧记忆。</span>
+        </label>
         <label htmlFor="thinking-mode" className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">思考模式</label>
         <select id="thinking-mode" value={isDeepSeekEndpoint(form.apiEndpoint) ? form.thinkingMode ?? "default" : "default"} disabled={!isDeepSeekEndpoint(form.apiEndpoint)} onChange={(e) => updateField("thinkingMode", e.target.value as Settings["thinkingMode"])} className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 disabled:opacity-50">
           <option value="default">跟随服务商默认</option>
