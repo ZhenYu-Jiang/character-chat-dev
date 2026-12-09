@@ -1,3 +1,23 @@
+import { estimateContextTokens } from "./context-budget";
+import type { NovelChapter } from "./types";
+
+export function chapterBasis(chapters: NovelChapter[]) {
+  return JSON.stringify(chapters.map(c => [c.id, c.chapterNumber, +new Date(c.updatedAt), c.content.length]));
+}
+
+export function recentExcerpts(chapters: NovelChapter[], remaining: number) {
+  const lines: string[] = [];
+  for (let index = chapters.length - 1; index >= 0; index--) {
+    const chapter = chapters[index];
+    const line = "第" + chapter.chapterNumber + "章 " + chapterRecall(chapter.content, chapter.summary);
+    const cost = estimateContextTokens(line + "\n");
+    if (cost > remaining) break;
+    lines.unshift(line);
+    remaining -= cost;
+  }
+  return { text: lines.join("\n"), omitted: chapters.length - lines.length };
+}
+
 /** Short chapter excerpts keep narrator knowledge and character dialogue in their original wording. */
 export function chapterPassages(content: string): string[] {
   return (content.match(/[^。！？!?\n]+[。！？!?]*[”’」』]?/gu) ?? []).map(text => text.trim()).filter(Boolean);

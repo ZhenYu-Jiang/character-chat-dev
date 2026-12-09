@@ -5,7 +5,7 @@ import type { ComposerDraft } from "./types";
 
 const empty = (): ComposerDraft => ({ text: "", ending: "" });
 /** Draft belongs to its parent, so deletion and exports include it automatically. */
-export function useComposerDraft(table: "roles" | "conversations" | "groupConversations", id: string) {
+export function useComposerDraft(table: "novels" | "roles" | "conversations" | "groupConversations", id: string) {
   const key = table + ":" + id;
   const cursor = useRef({ value: empty() });
   const current = useRef({ key, draft: empty(), ready: false });
@@ -70,5 +70,15 @@ export function useComposerDraft(table: "roles" | "conversations" | "groupConver
     update({ ...(state.draft.text.trim() === text.trim() ? { text: "" } : {}),
       ...(ending !== undefined && state.draft.ending === ending ? { ending: "" } : {}) });
   }, [key, update]);
-  return { draft: view.key === key ? view.draft : empty(), ready: view.key === key && view.ready, update, clearSent, error, status, retry };
+  // Confirmation already cleared the draft in the chapter transaction.
+  const acceptSaved = (draft: ComposerDraft) => {
+    if (current.current.key !== key) return;
+    cursor.current = { value: draft };
+    current.current = { key, draft, ready: true };
+    saved.current = ++revision.current;
+    setView(current.current);
+    setError("");
+    setStatus("saved");
+  };
+  return { acceptSaved, draft: view.key === key ? view.draft : empty(), ready: view.key === key && view.ready, update, clearSent, error, status, retry };
 }

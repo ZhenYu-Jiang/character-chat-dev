@@ -2,7 +2,15 @@ import type { StoryState, StoryInputMode, StoryPreferences, StoryMemory, Charact
 import type { StoryGuide } from "./story-guide";
 import type { StoryReview } from "./story-review-types";
 
-export interface ComposerDraft { text: string; ending: string }
+export interface ChapterDraft {
+  content: string;
+  direction: string;
+  basis: string;
+  number: number;
+  loreNames: string[];
+  omitted: number;
+}
+export interface ComposerDraft { text: string; ending: string; chapter?: ChapterDraft }
 
 export interface MemoryArchiveEdit { fingerprint: string; sourceIds: string[]; summary: string; previous: string[] }
 export interface MemoryNotebook { pinned: string; archives: MemoryArchiveEdit[] }
@@ -244,6 +252,7 @@ export interface RoleMemory {
 }
 
 export interface Novel {
+  composerDraft?: ComposerDraft;
   id: string;
   title: string;
   worldId?: string;

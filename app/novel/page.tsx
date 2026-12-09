@@ -79,7 +79,7 @@ export default function NovelListPage() {
       id: uuid(),
       title: form.title.trim(),
       worldId: form.worldId || undefined,
-      roleIds: form.roleIds.length > 0 ? form.roleIds : undefined,
+      roleIds: form.worldId ? form.roleIds : undefined,
       setting: form.setting,
       outline: form.outline,
       characters: form.characters,
@@ -161,7 +161,7 @@ export default function NovelListPage() {
               {form.worldId && (
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    选择角色 {form.roleIds.length > 0 && <span className="text-blue-500">已选 {form.roleIds.length} 个</span>}
+                    选择角色（留空只用世界观） {form.roleIds.length > 0 && <span className="text-blue-500">已选 {form.roleIds.length} 个</span>}
                   </label>
                   <div className="space-y-1 max-h-32 overflow-y-auto border border-gray-200 dark:border-gray-700 rounded-lg p-2">
                     {roles.filter((r) => r.worldId === form.worldId).map((r) => (

@@ -1,7 +1,12 @@
 "use client";
 
 import UsageSummary from "@/components/chat/usage-summary";
-import { chapterPassages, chapterRecall, selectChapterSummary } from "@/lib/novel-continuity";
+import MessageComposer from "@/components/chat/message-composer";
+import DraftStatus from "@/components/chat/draft-status";
+import { useComposerDraft } from "@/lib/use-composer-draft";
+import { matchLorebookEntries, buildLorebookContext } from "@/lib/lorebook-matcher";
+import { DEFAULT_CONTEXT_BUDGET, estimateContextTokens } from "@/lib/context-budget";
+import { chapterBasis, recentExcerpts, chapterPassages, selectChapterSummary } from "@/lib/novel-continuity";
 import { createId } from "@/lib/ids";
 
 import { useEffect, useState, useCallback, useRef } from "react";
@@ -15,8 +20,8 @@ import type { Novel, NovelChapter, World, Role } from "@/lib/types";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
-  ArrowLeft, Send, Trash2, BookOpen, Wand2, RotateCcw,
-  Check, Pencil, X, Download, Square,
+  ArrowLeft, Trash2, BookOpen, Wand2, RotateCcw,
+  Check, Pencil, X, Download,
 } from "lucide-react";
 
 type PlotSegment = { startChapter: number; endChapter: number; title: string; description: string };
@@ -45,9 +50,12 @@ export default function NovelStoryPage() {
   const isBusy = operation !== null;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [input, setInput] = useState("");
-  const [draftDirection, setDraftDirection] = useState("");
-  const [pendingContent, setPendingContent] = useState<string | null>(null);
+  const composer = useComposerDraft("novels", novelId);
+  const input = composer.draft.text;
+  const pending = composer.draft.chapter;
+  const [editPending, setEditPending] = useState(false);
+  const [stream, setStream] = useState("");
+  const pendingContent = stream || pending?.content;
   const [worldInfo, setWorldInfo] = useState<{ world?: World; roles: Role[] }>({ roles: [] });
   const [settingsDraft, setSettingsDraft] = useState<Novel | null>(null);
   const [segmentDraft, setSegmentDraft] = useState<PlotSegment[] | null>(null);
@@ -67,8 +75,8 @@ export default function NovelStoryPage() {
     const [savedChapters, world, roles] = await Promise.all([
       db.novelChapters.where("novelId").equals(novelId).sortBy("chapterNumber"),
       n.worldId ? db.worlds.get(n.worldId) : undefined,
-      !n.worldId ? [] : n.roleIds?.length
-        ? Promise.all(n.roleIds.map(id => db.roles.get(id))).then(rows => rows.filter((row): row is Role => !!row))
+      !n.worldId ? [] : n.roleIds !== undefined
+        ? Promise.all(n.roleIds.map(id => db.roles.get(id))).then(rows => rows.filter((row): row is Role => !!row && row.worldId === n.worldId))
         : db.roles.where("worldId").equals(n.worldId).toArray(),
     ]);
     if (version !== loadVersion.current) return;
@@ -93,20 +101,25 @@ export default function NovelStoryPage() {
 
   // ─────────── generate chapter ───────────
   async function doGenerate(userDirection?: string) {
-    if (!novel || !settings || busyRef.current) return;
+    if (!novel || !settings || busyRef.current || !composer.ready) return;
     const chapterNum = Math.max(0, ...chapters.map((c) => c.chapterNumber)) + 1;
     if (chapterNum > novel.targetChapters) { setError("已完成目标章节，可在编辑设定中增加章节数后继续。"); return; }
     if (!settings.apiEndpoint.trim()) { setError("请先在设置中配置 API Endpoint。"); return; }
-    const previousDraft = pendingContent;
-    const previousDirection = draftDirection;
+    setEditPending(false);
+    const basis = chapterBasis(chapters);
     let received = "";
+    let lastCheckpoint = 0;
+    let loreNames: string[] = [];
+    let omitted = 0;
+    function checkpoint(content: string) {
+      composer.update({ text: input.trim() === userDirection ? "" : input,
+        chapter: { content, direction: userDirection ?? "", basis, number: chapterNum, loreNames, omitted } });
+    }
     busyRef.current = true;
     const controller = new AbortController();
     requestRef.current = controller;
     setOperation("chapter"); setError(""); setNotice("");
-    if (userDirection) setInput("");
-    setPendingContent(null);
-    setDraftDirection(userDirection || "");
+    setStream("");
 
     const charInfo = [
       ...worldInfo.roles.map(role => `【${role.name}】\n${role.systemPrompt}`),
@@ -122,19 +135,23 @@ export default function NovelStoryPage() {
     const endingNote = isLast ? "\n最后一章：在本章指令允许的范围内收束。用户指定了停笔点或要求暂留悬念时，在那里结束。" : "";
     const strictNote = novel.strictMode ? "【⚠严格模式】你必须严格按照设定创作，不允许任何偏离！\n\n" : "";
 
-    const allSummaries = chapters.map(c => `第${c.chapterNumber}章: ${chapterRecall(c.content, c.summary)}`).join("\n");
+    const previousCount = chapters.length;
     const lastTail = chapters.length > 0 ? chapters[chapters.length - 1].content.slice(-500) : "开头";
 
-    const prompt = `${strictNote}你是专业小说作家。全书大纲包含未来事件，只展开本章指令指定的那一段。已明确的事实写清楚，包括真实身份和化名的区别；人物只能依据自己见闻行动，读者知道的事不等于每个人都知道。
+    try {
+      const entries = novel.worldId ? await matchLorebookEntries(novel.worldId, userDirection ?? "", lastTail) : [];
+      loreNames = entries.map(entry => entry.name);
+      const prompt = (excerpts: string) => `${strictNote}你是专业小说作家。全书大纲包含未来事件，只展开本章指令指定的那一段。已明确的事实写清楚，包括真实身份和化名的区别；人物只能依据自己见闻行动，读者知道的事不等于每个人都知道。
 
 ${novel.referenceText ? `【参考素材】\n${novel.referenceText.slice(0, 8000)}\n` : ""}
 【世界观】${worldText}
+【本章相关世界书资料，按人物认知使用】${buildLorebookContext(entries) || "无"}
 【大纲】${novel.outline}
 【角色】${charInfo}${segNote}${endingNote}
 【每章目标字数】${novel.targetWordsPerChapter}字左右
 
 【已写章节的正文摘录，省略号表示节选】（已写 ${chapters.length} 章，当前续写第 ${chapterNum}/${novel.targetChapters} 章）
-${allSummaries || "即将开始"}
+${excerpts || (previousCount ? "前文摘录已省略，以最近结尾为准" : "即将开始")}
 
 【上一章结尾,严格承接】
 ${lastTail}
@@ -143,28 +160,35 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
 
 请创作第${chapterNum}章，直接输出正文，不要标题。用户明确的“本章发生了什么”和“谁不知道这件事”须同时成立：可切到叙述者或知情人物，点明结果，再回到受限视角。省略过程时仍要交代结果。人物的真实身份、对外身份、当前外貌各自延续；冒用他人外貌不能擅自改成角色本来的面容或把明确设定写成传闻不实。本章明确的时间、因果、人物认知和停笔点优先于目标字数或全书收尾。到指定时刻立即停笔，不加次日、尾声、梦境预告或后续交代。需要展开时，在抵达停笔点之前写动作、对话和反应。`;
 
-    try {
+      const direction = userDirection || "续写下一章";
+      const available = (settings.contextTokenBudget ?? DEFAULT_CONTEXT_BUDGET) - estimateContextTokens(prompt("") + direction) - 32;
+      const excerpts = recentExcerpts(chapters, available);
+      omitted = excerpts.omitted;
       const content = await streamChat({
         ...settings, signal: controller.signal,
-        messages: [{ role: "system", content: prompt }, { role: "user", content: userDirection || "续写下一章" }],
-        onChunk: (content) => { received = content; setPendingContent(content); },
+        messages: [{ role: "system", content: prompt(excerpts.text) }, { role: "user", content: direction }],
+        onChunk: content => {
+          received = content;
+          setStream(content);
+          if (Date.now() - lastCheckpoint > 2000) {
+            checkpoint(content);
+            lastCheckpoint = Date.now();
+          }
+        },
       });
       controller.signal.throwIfAborted();
-      setPendingContent(content);
+      checkpoint(content);
     } catch (err) {
-      if (!received) {
-        setPendingContent(previousDraft); setDraftDirection(previousDirection);
-        if (userDirection && !previousDraft) setInput(userDirection);
-      }
-      const retained = received ? "已收到的内容保留为待确认草稿，尚未保存为章节。" : previousDraft ? "原草稿已保留。" : "尚未生成章节内容。";
+      if (received) checkpoint(received);
+      const retained = received ? "已收到的部分保留为待确认草稿。" : pending ? "原草稿已保留。" : "尚未生成章节内容。";
       if (controller.signal.aborted) setNotice("已停止生成。" + retained);
       else setError("生成失败：" + (err instanceof Error ? err.message : "未知错误") + "。" + retained);
-    } finally { setOperation(null); busyRef.current = false; requestRef.current = null; }
+    } finally { setStream(""); setOperation(null); busyRef.current = false; requestRef.current = null; }
   }
 
   // ─────────── confirm chapter ───────────
   async function confirmChapter() {
-    if (!pendingContent || !novel || busyRef.current) return;
+    if (!pending || !pendingContent?.trim() || !novel || busyRef.current || composer.status !== "saved") return;
     busyRef.current = true;
     setOperation("save"); setError(""); setNotice("");
     const controller = new AbortController();
@@ -181,18 +205,24 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
       controller.signal.throwIfAborted();
       const now = new Date();
       await withDataTransaction("rw", async (db) => {
-        if (!(await db.novels.get(novelId))) throw new Error("小说已被删除，请返回小说列表");
-        const existing = await db.novelChapters.where("novelId").equals(novelId).toArray();
-        const chapterNum = Math.max(0, ...existing.map((c) => c.chapterNumber)) + 1;
+        const current = await db.novels.get(novelId);
+        if (!current) throw new Error("小说已被删除，请返回小说列表");
+        const existing = await db.novelChapters.where("novelId").equals(novelId).sortBy("chapterNumber");
+        const chapterNum = Math.max(0, ...existing.map(c => c.chapterNumber)) + 1;
+        if (JSON.stringify(current.composerDraft) !== JSON.stringify(composer.draft) ||
+          chapterBasis(existing) !== pending.basis || chapterNum !== pending.number || chapterNum > current.targetChapters) {
+          throw new Error("章节或草稿已变化，请先复制草稿，刷新核对后再生成");
+        }
         await db.novelChapters.add({
           id: createId(), novelId, chapterNumber: chapterNum,
           title: `第 ${chapterNum} 章`, content: pendingContent,
           summary,
           wordCount: pendingContent.length, createdAt: now, updatedAt: now,
         });
-        await db.novels.update(novelId, { updatedAt: now });
+        await db.novels.update(novelId, { updatedAt: now, composerDraft: { text: input, ending: "" } });
       });
-      setPendingContent(null);
+      setEditPending(false);
+      composer.acceptSaved({ text: input, ending: "" });
       setNotice("章节已保存。");
       await load();
     } catch (err) { if (!controller.signal.aborted) setError("保存失败：" + (err instanceof Error ? err.message : "未知错误") + "。草稿已保留，可重试保存。"); }
@@ -346,19 +376,23 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
         ))}
 
         {/* pending */}
-        {pendingContent && (
+        {(pending || pendingContent) && (
           <div className="bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 rounded-xl p-4">
             <div className="flex items-center justify-between mb-2">
-              <div className="font-medium text-sm text-purple-600 dark:text-purple-400">{isGenerating ? "生成中" : "待确认"} · 第 {Math.max(0, ...chapters.map((c) => c.chapterNumber)) + 1} 章</div>
+              <div className="font-medium text-sm text-purple-600 dark:text-purple-400">{isGenerating ? "生成中" : "待确认"} · 第 {pending?.number ?? Math.max(0, ...chapters.map(c => c.chapterNumber)) + 1} 章</div>
               <div className="flex gap-1">
-                <button disabled={isBusy} onClick={() => doGenerate(draftDirection)} className="p-1.5 text-orange-500 hover:bg-orange-100 dark:hover:bg-orange-900/30 rounded-lg disabled:opacity-50" title="重写"><RotateCcw size={14} /></button>
-                <button disabled={isBusy} onClick={() => { setPendingContent(null); setNotice(""); }} className="p-1.5 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg disabled:opacity-50" title="丢弃草稿"><X size={14} /></button>
+                <button type="button" disabled={isBusy} className="px-2 text-xs text-blue-600 dark:text-blue-400" onClick={() => setEditPending(value => !value)}>{editPending ? "预览" : "编辑草稿"}</button>
+                <button disabled={isBusy} onClick={() => doGenerate(pending?.direction)} className="p-1.5 text-orange-500 hover:bg-orange-100 dark:hover:bg-orange-900/30 rounded-lg disabled:opacity-50" title="重写"><RotateCcw size={14} /></button>
+                <button disabled={isBusy} onClick={() => { setEditPending(false); composer.update({ chapter: undefined }); setNotice(""); }} className="p-1.5 text-red-500 hover:bg-red-100 dark:hover:bg-red-900/30 rounded-lg disabled:opacity-50" title="丢弃草稿"><X size={14} /></button>
               </div>
             </div>
-            <div className="prose prose-sm dark:prose-invert max-w-none"><ReactMarkdown remarkPlugins={[remarkGfm]}>{pendingContent}</ReactMarkdown></div>
-            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">草稿仅在当前页面保留，确认保留后才保存为章节。</p>
+            {editPending && pending ? <textarea value={pending.content} disabled={isBusy} aria-label="编辑章节草稿"
+              onChange={e => composer.update({ chapter: { ...pending, content: e.target.value } })}
+              className="min-h-[42dvh] w-full resize-y rounded-lg border bg-transparent p-3 leading-8 dark:border-gray-700" />
+              : <div className="prose prose-sm dark:prose-invert max-w-none"><ReactMarkdown remarkPlugins={[remarkGfm]}>{pendingContent ?? ""}</ReactMarkdown></div>}
+            <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">世界书 · {pending?.loreNames.join("、") || "无匹配"} {pending?.omitted ? ` · 已按预算省略前 ${pending.omitted} 章摘录` : ""}</p>
             <div className="mt-3 pt-3 border-t border-purple-200 dark:border-purple-800 flex justify-end">
-              <button disabled={isBusy} onClick={confirmChapter} className="flex items-center gap-1 px-3 py-1.5 text-sm bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50">
+              <button disabled={isBusy || composer.status !== "saved" || !pendingContent?.trim()} onClick={confirmChapter} className="flex items-center gap-1 px-3 py-1.5 text-sm bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50">
                 <Check size={14} /> {isSaving ? "保存中..." : "确认保留"}
               </button>
             </div>
@@ -375,22 +409,12 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
         {error && <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
         {notice && <p role="status" className="mb-2 text-sm text-gray-500 dark:text-gray-400">{notice}</p>}
         <UsageSummary />
-        <div className="flex items-end gap-2 max-w-4xl mx-auto">
-          <textarea
-            aria-label="小说剧情要求"
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); if (input.trim()) doGenerate(input.trim()); } }}
-            disabled={isBusy}
-            placeholder={chapters.length === 0 ? "输入第一段剧情...（Enter发送）" : "输入剧情要求...（如：两人发生争执）"}
-            rows={1}
-            className="flex-1 min-w-0 px-4 py-2.5 border border-gray-300 dark:border-gray-600 rounded-xl bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 focus:ring-2 focus:ring-purple-500 outline-none resize-none text-sm"
-          />
-          {isGenerating || isGeneratingOutline ? <button type="button" onClick={() => requestRef.current?.abort()} aria-label="停止生成" className="p-2.5 bg-red-600 text-white rounded-xl shrink-0"><Square size={18} /></button> : <button aria-label="生成小说章节" onClick={() => { if (input.trim()) doGenerate(input.trim()); }} disabled={isBusy || !input.trim()} className="p-2.5 bg-purple-600 text-white rounded-xl hover:bg-purple-700 disabled:opacity-50 shrink-0">
-            <Send size={18} />
-          </button>}
-        </div>
-        {chapters.length < novel.targetChapters && !isBusy && !pendingContent && (
+        <MessageComposer value={input} onChange={text => composer.update({ text })}
+          draftStatus={<DraftStatus ready={composer.ready} status={composer.status} error={composer.error} onRetry={composer.retry} />}
+          onSend={() => doGenerate(input.trim())} busy={isBusy} disabled={!composer.ready || isBusy}
+          onStop={isGenerating || isGeneratingOutline ? () => requestRef.current?.abort() : undefined}
+          label="小说剧情要求" sendLabel="生成小说章节" placeholder={pending ? "输入新的要求会重写待确认章节…" : "输入本章剧情要求…"} />
+        {composer.ready && chapters.length < novel.targetChapters && !isBusy && !pending && !pendingContent && (
           <div className="text-center mt-2">
             <button onClick={() => doGenerate()} className="text-xs text-gray-400 hover:text-gray-600">不输入直接生成下一章</button>
           </div>
