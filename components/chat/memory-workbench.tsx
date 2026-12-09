@@ -2,10 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildMemoryArchive, type MemorySource } from "@/lib/story-memory";
 import { archiveText, updateArchiveText, restoreArchiveText } from "@/lib/memory-layers";
+import StoryExcerpts from "./story-excerpts";
 import ContinuityEditor from "./continuity-editor";
 import type { GroupMessage, Message, MemoryNotebook } from "@/lib/types";
 
-export default function MemoryWorkbench({ messages, memories, value, onSave, disabled }: {
+export default function MemoryWorkbench({ onCut, messages, memories, value, onSave, disabled }: {
+  onCut?: () => Promise<void>;
   messages: Array<Message | GroupMessage>;
   memories: MemorySource[]; value: MemoryNotebook; onSave: (value: MemoryNotebook) => Promise<void>; disabled?: boolean;
 }) {
@@ -26,6 +28,7 @@ export default function MemoryWorkbench({ messages, memories, value, onSave, dis
   }
   return <div className="shrink-0 border-b border-gray-200 px-4 py-1.5 text-xs dark:border-gray-800">
     <button disabled={disabled} onClick={() => { setOpen(true); setError(""); }} className="text-blue-600 disabled:opacity-40 dark:text-blue-400">剧情记忆 · {archive.totalCount} 轮{value.pinned ? " · 已固定关键事实" : ""}</button>
+    {onCut && <StoryExcerpts messages={messages} disabled={disabled} onCut={onCut} />}
     {open && <dialog ref={dialog} aria-label="剧情记忆管理" onCancel={event => { event.preventDefault(); if (!busy) setOpen(false); }}
       className="max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-4xl overflow-y-auto rounded-xl bg-white p-5 text-sm text-gray-900 backdrop:bg-black/50 dark:bg-gray-900 dark:text-gray-100">
       <div className="flex items-center justify-between"><h2 className="font-semibold">关键事实、事件摘记与原始记录</h2><button disabled={busy} onClick={() => setOpen(false)}>关闭</button></div>

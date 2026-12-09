@@ -486,7 +486,7 @@ export default function GroupChatDetailPage() {
       </div>
 
       {gc.branchOf && <Link href={"/group-chat/" + gc.branchOf} className="px-4 py-1 text-xs text-blue-600 dark:text-blue-400">返回原剧情线</Link>}
-      <MemoryWorkbench messages={messages} memories={groupMemorySources(messages, members, gc.mode)} value={memoryNotebook} onSave={saveMemoryNotebook} disabled={isLoading} />
+      <MemoryWorkbench onCut={isStory ? load : undefined} messages={messages} memories={groupMemorySources(messages, members, gc.mode)} value={memoryNotebook} onSave={saveMemoryNotebook} disabled={isLoading} />
       <HistoryVersions kind="group" id={gc.id} messages={messages} disabled={isLoading} onRestored={load} />
       <div role="region" aria-label="对话正文" className="flex-1 min-h-0 overflow-y-auto px-3 py-5 sm:px-5 space-y-5">
         {messages.map((msg, index) => {
