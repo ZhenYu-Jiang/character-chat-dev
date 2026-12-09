@@ -311,6 +311,16 @@ export function listLocalBackups(user: string): LocalBackupList {
   const status = sqlite.prepare('SELECT error FROM backup_status WHERE user_id=?').get(user) as {error:string|null}|undefined;
   return { backups, error: status?.error || null };
 }
+export function deleteLocalBackup(user: string, id: string) {
+  return sqlite.transaction(() => {
+    const owned = sqlite.prepare("SELECT 1 FROM local_backups WHERE user_id=? AND id=?").get(user, id);
+    if (!owned) throw new StoreError("备份已移除或不属于当前账号，请刷新列表", 404);
+    try { removeBackupFile(directory, user, id); }
+    catch { throw new StoreError("无法移除备份文件，请检查文件权限后重试", 503); }
+    sqlite.prepare("DELETE FROM local_backups WHERE user_id=? AND id=?").run(user, id);
+    return { ok: true };
+  }).immediate();
+}
 function backupStatus(user: string, error: string | null) {
   sqlite.prepare('INSERT INTO backup_status VALUES (?,?,?) ON CONFLICT(user_id) DO UPDATE SET attempted_at=excluded.attempted_at,error=excluded.error').run(user,Date.now(),error);
 }
