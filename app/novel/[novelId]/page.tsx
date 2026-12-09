@@ -1,5 +1,7 @@
 "use client";
 
+import { useReadingAnchor } from "@/lib/use-reading-anchor";
+import FavoriteButton from "@/components/chat/favorite-button";
 import UsageSummary from "@/components/chat/usage-summary";
 import MessageComposer from "@/components/chat/message-composer";
 import DraftStatus from "@/components/chat/draft-status";
@@ -43,6 +45,7 @@ export default function NovelStoryPage() {
 
   const [novel, setNovel] = useState<Novel | null>(null);
   const [chapters, setChapters] = useState<NovelChapter[]>([]);
+  useReadingAnchor(chapters);
   const [operation, setOperation] = useState<"chapter" | "save" | "outline" | null>(null);
   const isGenerating = operation === "chapter";
   const isSaving = operation === "save";
@@ -361,15 +364,16 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
       {/* chapters */}
       <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3">
         {chapters.map((ch) => (
-          <div key={ch.id} className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
+          <div key={ch.id} id={"passage-" + encodeURIComponent(ch.id)} className="conversation-row bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="font-medium text-sm text-purple-600 dark:text-purple-400">{ch.title}</div>
               <div className="flex items-center gap-1">
+                <FavoriteButton row={ch} disabled={isBusy} onChange={favorite => setChapters(rows => rows.map(row => row.id === ch.id ? { ...row, favorite } : row))} />
                 <button disabled={isBusy} onClick={() => setEditingChapter(ch)} className="text-gray-400 hover:text-blue-500" title="编辑"><Pencil size={13} /></button>
                 <button disabled={isBusy} aria-label={`删除章节 ${ch.title}`} onClick={() => requestDeletion({ kind: "chapter", id: ch.id, label: ch.title }, async () => { if (editingChapter?.id === ch.id) setEditingChapter(null); await load(); })} className="text-red-400 hover:text-red-500" title="删除"><Trash2 size={13} /></button>
               </div>
             </div>
-            <div className="prose prose-sm dark:prose-invert max-w-none">
+            <div className="story-narrative prose dark:prose-invert max-w-none">
               <ReactMarkdown remarkPlugins={[remarkGfm]}>{ch.content}</ReactMarkdown>
             </div>
           </div>
@@ -377,7 +381,7 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
 
         {/* pending */}
         {(pending || pendingContent) && (
-          <div className="bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 rounded-xl p-4">
+          <div className="conversation-row bg-purple-50 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-800 rounded-xl p-4">
             <div className="flex items-center justify-between mb-2">
               <div className="font-medium text-sm text-purple-600 dark:text-purple-400">{isGenerating ? "生成中" : "待确认"} · 第 {pending?.number ?? Math.max(0, ...chapters.map(c => c.chapterNumber)) + 1} 章</div>
               <div className="flex gap-1">
@@ -389,7 +393,7 @@ ${userDirection ? `【用户要求】${userDirection}` : ""}
             {editPending && pending ? <textarea value={pending.content} disabled={isBusy} aria-label="编辑章节草稿"
               onChange={e => composer.update({ chapter: { ...pending, content: e.target.value } })}
               className="min-h-[42dvh] w-full resize-y rounded-lg border bg-transparent p-3 leading-8 dark:border-gray-700" />
-              : <div className="prose prose-sm dark:prose-invert max-w-none"><ReactMarkdown remarkPlugins={[remarkGfm]}>{pendingContent ?? ""}</ReactMarkdown></div>}
+              : <div className="story-narrative prose dark:prose-invert max-w-none"><ReactMarkdown remarkPlugins={[remarkGfm]}>{pendingContent ?? ""}</ReactMarkdown></div>}
             <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">世界书 · {pending?.loreNames.join("、") || "无匹配"} {pending?.omitted ? ` · 已按预算省略前 ${pending.omitted} 章摘录` : ""}</p>
             <div className="mt-3 pt-3 border-t border-purple-200 dark:border-purple-800 flex justify-end">
               <button disabled={isBusy || composer.status !== "saved" || !pendingContent?.trim()} onClick={confirmChapter} className="flex items-center gap-1 px-3 py-1.5 text-sm bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50">

@@ -100,6 +100,7 @@ export interface Conversation {
 }
 
 export interface Message {
+  favorite?: boolean;
   storySkipped?: boolean;
   storyFactCutsVersion?: 1;
   storyFactCuts?: import("./story-facts").StoryFactCut[];
@@ -142,6 +143,7 @@ export interface GroupConversation {
 }
 
 export interface GroupMessage {
+  favorite?: boolean;
   storySkipped?: boolean;
   storyFactCutsVersion?: 1;
   storyFactCuts?: import("./story-facts").StoryFactCut[];
@@ -193,6 +195,7 @@ export interface TTSConfig {
 }
 
 export interface Settings {
+  reading?: { size: number; spacing: number; width: number };
   generationMode?: "economy" | "standard" | "careful";
   contextTokenBudget?: number;
   thinkingMode?: "default" | "enabled" | "disabled";
@@ -276,6 +279,7 @@ export interface Novel {
 }
 
 export interface NovelChapter {
+  favorite?: boolean;
   id: string;
   novelId: string;
   chapterNumber: number;

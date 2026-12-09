@@ -23,6 +23,7 @@ import { regenerationContext } from "@/lib/chat-history";
 import { matchConversationLorebook, buildLorebookContext } from "@/lib/lorebook-matcher";
 import { conversationMemories, saveStoryReply, branchStoryConversation } from "@/lib/story-session";
 import { defaultStoryPreferences, seedStoryState, type StoryInputMode, type StoryPreferences } from "@/lib/story-state";
+import { useReadingAnchor } from "@/lib/use-reading-anchor";
 import UsageSummary from "@/components/chat/usage-summary";
 import { trackTurn } from "@/lib/token-usage";
 import ConversationDock from "@/components/chat/conversation-dock";
@@ -154,6 +155,7 @@ export default function ChatPage() {
     void load().catch(error => setLoadError(error instanceof Error ? error.message : "会话读取失败"));
   }, [load]);
 
+  useReadingAnchor(messages);
   const currentState = useMemo(() => restoreStoryState(messages, seedStoryState(world, role ? [role] : [])), [messages, world, role]);
 
   async function saveMemoryNotebook(value: MemoryNotebook) {
@@ -520,6 +522,7 @@ export default function ChatPage() {
         initialState={seedStoryState(world, [role])}
         currentState={currentState}
         messages={messages}
+        onFavorite={(id, favorite) => setMessages(rows => rows.map(row => row.id === id ? { ...row, favorite } : row))}
         onEdit={handleRegenerate}
         onRegenerate={handleRegenerate}
         canRegenerate={(id) => !!regenerationContext(messages, id)}

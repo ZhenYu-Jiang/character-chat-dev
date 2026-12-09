@@ -48,6 +48,10 @@ export default function ThemeProvider({ children }: { children: React.ReactNode 
   useEffect(() => {
     if (!settings) return;
     applyTheme(settings.theme);
+    const style = document.documentElement.style;
+    style.setProperty("--reading-size", (settings.reading?.size ?? 17) + "px");
+    style.setProperty("--reading-spacing", String(settings.reading?.spacing ?? 1.95));
+    style.setProperty("--reading-width", (settings.reading?.width ?? 56) + "rem");
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const update = () => { if (settings.theme === "system") applyTheme("system"); };
     media.addEventListener("change", update);

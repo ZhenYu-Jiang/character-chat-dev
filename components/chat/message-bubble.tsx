@@ -1,5 +1,6 @@
 "use client";
 
+import FavoriteButton from "./favorite-button";
 import ContextDetails from "./context-details";
 import StateChanges from "./state-changes";
 import type { StoryState } from "@/lib/story-state";
@@ -15,6 +16,7 @@ import { RoleAvatar, UserAvatarSvg } from "@/components/icons";
 interface Props {
   message: Message;
   previousState?: StoryState;
+  onFavorite?: (value: boolean) => void;
   onEdit?: (text: string) => void;
   onRegenerate?: () => void;
   onDelete?: () => void;
@@ -25,14 +27,14 @@ interface Props {
   memories?: Array<MemorySource | string>;
 }
 
-function MessageBubble({ message, previousState, roleName, roleAvatar, memories, onEdit, onRegenerate, onDelete, laterCount, disabled }: Props) {
+function MessageBubble({ message, previousState, roleName, roleAvatar, memories, onFavorite, onEdit, onRegenerate, onDelete, laterCount, disabled }: Props) {
   if (message.role === "system") return null;
 
   const isUser = message.role === "user";
   const storyReply = !isUser && (!!message.storyState || isStoryResponse(message.content));
 
   return (
-    <div className={`conversation-row flex gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
+    <div id={"passage-" + encodeURIComponent(message.id)} className={`conversation-row flex gap-3 ${isUser ? "flex-row-reverse" : "flex-row"}`}>
       <div className={`shrink-0 pt-1 ${storyReply ? "hidden sm:block" : ""}`}>
         {isUser ? (
           <UserAvatarSvg size={32} />
@@ -59,7 +61,7 @@ function MessageBubble({ message, previousState, roleName, roleAvatar, memories,
             <StoryMessage content={message.content} snapshot={message.storyState} warning={message.storySkipped ? "已跳过本轮正文，后续从上次确认的位置继续。" : message.storyWarning} memories={memories} review={message.storyReview} />
           )}
         </div>
-        {onDelete && <MessageActions edit={onEdit ? { text: message.content, submit: onEdit } : undefined} onRegenerate={onRegenerate} onDelete={onDelete} laterCount={laterCount} disabled={disabled} />}
+        {onDelete && <MessageActions favorite={onFavorite && <FavoriteButton row={message} onChange={onFavorite} disabled={disabled} />} edit={onEdit ? { text: message.content, submit: onEdit } : undefined} onRegenerate={onRegenerate} onDelete={onDelete} laterCount={laterCount} disabled={disabled} />}
         <StateChanges before={previousState} after={message.storyState} unconfirmed={!!message.storyWarning} />
         {message.stateRepaired && <p className="mt-1 text-xs text-gray-500">状态单独修复 · 正文未改动</p>}
         <ContextDetails trace={message.contextTrace} />

@@ -1,4 +1,5 @@
 "use client";
+import PassageSearch from "@/components/data/passage-search";
 import LocalBackups from "@/components/data/local-backups";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -72,6 +73,7 @@ export default function DataPage() {
       <div className="mb-7 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {libraryKinds.map(kind => { const {label,icon:Icon,color} = categories[kind]; return <button key={kind} type="button" aria-label={`筛选${label}`} aria-pressed={category === kind} onClick={() => {setCategory(kind);setPage(1);}} className={`rounded-xl border bg-white p-4 text-left transition hover:border-blue-300 dark:bg-gray-900 dark:hover:border-blue-700 ${category === kind ? "border-blue-500 ring-1 ring-blue-500 dark:border-blue-400" : "border-gray-200 dark:border-gray-800"}`}><div className="mb-4 flex items-center gap-2 text-xs text-gray-500 dark:text-gray-400"><span className={`rounded-lg p-2 ${color}`}><Icon size={16} /></span>{label}</div><span className="text-3xl font-semibold tabular-nums tracking-tight text-gray-900 dark:text-gray-100">{library ? library.counts[kind] : "—"}</span><span className="ml-2 text-xs text-gray-400">{kind === "novel" ? "部" : kind === "role" ? "位" : "个"}</span></button>; })}
       </div>
+      <PassageSearch items={library?.items ?? []} href={href} />
       <section aria-label="创作资料列表" className="overflow-hidden rounded-2xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 dark:border-gray-800">
           <div><h2 className="font-semibold text-gray-900 dark:text-gray-100">资料库</h2><p className="mt-1 text-xs text-gray-500 dark:text-gray-400">按最近更新排列，可进入原页面编辑。</p></div>

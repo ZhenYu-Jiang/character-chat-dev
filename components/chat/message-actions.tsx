@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from "react";
 import { RefreshCw, Trash2 } from "lucide-react";
 
-export default function MessageActions({ edit, onRegenerate, onDelete, onBranch, laterCount = 0, disabled }: {
+export default function MessageActions({ favorite, edit, onRegenerate, onDelete, onBranch, laterCount = 0, disabled }: {
+  favorite?: React.ReactNode;
   edit?: { text: string; submit: (text: string) => void };
   onBranch?: () => void; onRegenerate?: () => void; onDelete: () => void; laterCount?: number; disabled?: boolean;
 }) {
@@ -12,6 +13,7 @@ export default function MessageActions({ edit, onRegenerate, onDelete, onBranch,
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState(false);
   return <div className="mt-2 flex flex-wrap gap-2 text-xs">
+    {favorite}
     {edit && <>
       <button type="button" disabled={disabled} className="rounded-md border px-2 py-1.5 text-blue-600 dark:text-blue-400"
         onClick={() => { if (!editing) setDraft(edit.text); setEditing(true); editor.current?.showModal(); }}>编辑指令</button>

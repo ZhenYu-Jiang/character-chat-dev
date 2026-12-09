@@ -219,8 +219,9 @@ details[open] > .story-sub-panel-summary::before {
 }
 
 /* A readable line length at normal browser zoom, shared by saved and streaming prose. */
-.conversation-row { max-width: 56rem; margin-inline: auto; }
-.story-narrative { font-size: 1.0625rem; line-height: 1.95; }
+[id^="passage-"]:target { outline: 2px solid #6295e8; outline-offset: 3px; scroll-margin-top: 1rem; }
+.conversation-row { max-width: var(--reading-width, 56rem); margin-inline: auto; }
+.story-narrative { font-size: var(--reading-size, 17px); line-height: var(--reading-spacing, 1.95); }
 .story-narrative p { margin-block: 0.85em; line-height: inherit; }
 .story-narrative > :first-child { margin-top: 0; }
 .story-narrative > :last-child { margin-bottom: 0; }

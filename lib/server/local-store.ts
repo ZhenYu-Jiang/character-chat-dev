@@ -1,3 +1,4 @@
+import { parseStoryResponse } from "../story-parser";
 import { readBackupFile, writeBackupFile, removeBackupFile } from './backup-files';
 import type { LocalBackup, LocalBackupList, BackupKind, BackupCounts, RestorePreview } from '../local-backup-types';
 import { libraryKinds, type DataLibrary, type LibraryItem, type LibraryKind } from '../data-library';
@@ -250,6 +251,32 @@ export function commit(user: string, revision: number | Record<string, number>, 
   })();
 }
 
+
+export function findPassages(user: string, query: unknown, favorites: boolean, offset: number) {
+  if (typeof query !== "string" || query.length > 200 || (!query.trim() && !favorites) ||
+    !Number.isSafeInteger(offset) || offset < 0) throw new StoreError("请输入 1 至 200 字的搜索内容，或选择收藏");
+  const needle = query.trim().toLowerCase();
+  const result = [];
+  const matches = sqlite.prepare(`SELECT collection, id, json_extract(value,'$.content') AS content,
+    json_extract(value,'$.role') AS role, json_extract(value,'$.favorite') AS favorite,
+    COALESCE(json_extract(value,'$.novelId'),json_extract(value,'$.groupConversationId'),json_extract(value,'$.conversationId')) AS parent
+    FROM records WHERE user_id=? AND collection IN ('messages','groupMessages','novelChapters')
+    AND (?=0 OR json_extract(value,'$.favorite')=1)
+    ORDER BY COALESCE(json_extract(value,'$.timestamp'),json_extract(value,'$.updatedAt')) DESC,collection,id`)
+    .iterate(user, Number(favorites)) as Iterable<{ collection: string; id: string; content: string; role?: string; favorite?: number; parent: string }>;
+  for (const row of matches) {
+    if (row.role === "system" || typeof row.content !== "string") continue;
+    const text = row.role === "assistant" ? parseStoryResponse(row.content).narrative : row.content;
+    const index = text.toLowerCase().indexOf(needle);
+    if (index < 0) continue;
+    if (offset > 0) { offset--; continue; }
+    const kind = row.collection === "novelChapters" ? "novel" : row.collection === "messages" ? "conversation" : "group";
+    result.push({ kind, id: row.id, parent: row.parent, favorite: !!row.favorite,
+      excerpt: text.slice(Math.max(0, index - 35), index + needle.length + 85) });
+    if (result.length === 21) break;
+  }
+  return { items: result.slice(0, 20), more: result.length > 20 };
+}
 
 /** Metadata only: the management page never needs API credentials or message bodies. */
 export function dataLibrary(user: string): DataLibrary {
